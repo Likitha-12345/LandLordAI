@@ -247,3 +247,13 @@ class ChromaVectorStore:
                 "status": "error",
                 "detail": f"ChromaDB deletion failed ({type(exc).__name__}).",
             }
+
+
+def get_vectorstore(provider: Optional[str] = None) -> Any:
+    """Return the configured vector store (defaults to FAISS; supports ChromaDB via env)."""
+    chosen = (provider or os.getenv("VECTOR_STORE_PROVIDER", "faiss")).strip().lower()
+    if chosen in ("chroma", "chromadb"):
+        return ChromaVectorStore()
+    from app.ai.rag.faiss_store import FAISSVectorStore
+
+    return FAISSVectorStore()

@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
 import {
   FileBarChart2,
   Download,
@@ -14,11 +16,13 @@ import StatusBadge, { formatDateTime } from '../components/StatusBadge';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 export default function Reports() {
+  const { t } = useTranslation();
+  const { preferredLanguage } = useAuth();
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloadingKey, setDownloadingKey] = useState(null);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState(preferredLanguage || 'en');
 
   useEffect(() => {
     let active = true;
@@ -60,9 +64,9 @@ export default function Reports() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy-900">Reports</h1>
+          <h1 className="text-2xl font-bold text-navy-900">{t('reports.title')}</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Access and export simplified summary reports for your analyzed contracts.
+            {t('reports.subtitle')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">

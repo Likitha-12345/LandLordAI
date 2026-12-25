@@ -49,6 +49,7 @@ def build_user_doc(name: str, email: str, password_hash: str) -> Dict[str, Any]:
         "created_at": now,
         "updated_at": now,
         "is_active": True,
+        "preferred_language": "en",
     }
 
 
@@ -82,6 +83,7 @@ def build_document_metadata(
         "ocr_used": bool(ocr_enabled),
         "preferred_language": language,
         "upload_date": now,
+        "uploaded_at": now,
         "expires_at": expires_at,
         "status": "uploaded",
         "processing_status": "uploaded",
@@ -113,6 +115,7 @@ def serialize_document(doc: Dict[str, Any]) -> Dict[str, Any]:
         "ocr_used": bool(doc.get("ocr_used", False)),
         "preferred_language": doc.get("preferred_language", "en"),
         "upload_date": _iso(doc.get("upload_date")),
+        "uploaded_at": _iso(doc.get("uploaded_at") or doc.get("upload_date")),
         "expires_at": _iso(doc.get("expires_at")),
         "status": doc.get("status", "uploaded"),
         "processing_status": doc.get("processing_status", doc.get("status", "uploaded")),

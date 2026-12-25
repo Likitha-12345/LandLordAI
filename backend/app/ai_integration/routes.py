@@ -146,7 +146,14 @@ def run_analysis(
 
     db[collections.CONTRACT_ANALYSIS].update_one(
         {"document_id": doc_id},
-        {"$set": analysis_record},
+        {
+            "$set": {
+                **analysis_record,
+                f"localized_analyses.{language}": {
+                    k: v for k, v in analysis_record.items() if k != "user_id"
+                },
+            }
+        },
         upsert=True,
     )
 
@@ -193,8 +200,15 @@ def get_analysis(
             provider="none",
         )
 
+    localized_map = record.get("localized_analyses") or {}
+    if lang in localized_map and isinstance(localized_map[lang], dict):
+        loc_record = dict(localized_map[lang])
+        loc_record["analyzed_at"] = _iso(loc_record.get("analyzed_at") or record.get("analyzed_at"))
+        loc_record["selected_language"] = lang
+        return AnalysisResponse(**loc_record)
+
     record["analyzed_at"] = _iso(record.get("analyzed_at"))
-    record["selected_language"] = lang or record.get("selected_language", "en")
+    record["selected_language"] = record.get("selected_language", "en")
     return AnalysisResponse(**record)
 
 

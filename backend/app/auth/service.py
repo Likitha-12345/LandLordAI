@@ -136,6 +136,7 @@ def serialize_user(user_doc: Dict[str, Any]) -> Dict[str, Any]:
         "id": user_doc["user_id"],
         "name": user_doc["name"],
         "email": user_doc["email"],
+        "preferred_language": user_doc.get("preferred_language", "en"),
         "created_at": user_doc.get("created_at"),
     }
 

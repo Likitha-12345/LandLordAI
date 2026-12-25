@@ -137,7 +137,7 @@ def test_extract_document_dispatcher_and_page_marker_recovery():
     assert recovered[1]["page"] == 2
 
     with pytest.raises(DocumentExtractionError, match="Unsupported"):
-        extract_document(b"hello", "text/plain", filename="notes.txt")
+        extract_document(b"hello", "application/octet-stream", filename="archive.bin")
 
     docx_bytes = _make_docx_with_table()
     docx_out = extract_document(docx_bytes, DOCX_MIME, filename="lease.docx")

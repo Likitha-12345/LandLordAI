@@ -156,14 +156,24 @@ class RiskItem(BaseModel):
 
 
 class SourceReference(BaseModel):
-    """Source page and clause reference supporting an extracted claim."""
+    """Rich source page/section/clause citation supporting an extracted claim."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="allow")
 
+    document_id: str = Field(default="")
+    document_name: str = Field(default="")
+    source_type: str = Field(default="PDF")
     page: int = Field(..., ge=1)
+    page_number: Optional[int] = Field(default=None, ge=1)
+    section_title: str = Field(default="")
+    clause_name: str = Field(default="")
+    topic: str = Field(default="")
     clause: str = Field(default="")
     section: str = Field(default="")
+    excerpt: str = Field(default="")
     note: str = Field(default="")
+    relevance_score: Optional[float] = Field(default=None)
+    chunk_id: str = Field(default="")
 
 
 class ContractAnalysisResult(BaseModel):
@@ -242,20 +252,28 @@ class RAGAnswer(BaseModel):
 class ComparisonChange(BaseModel):
     """Single detected difference separating factual text diff from AI explanation."""
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="allow")
 
     id: str
-    type: Literal["added", "deleted", "modified"]
+    type: Literal["added", "deleted", "modified", "unchanged"]
+    change_type: Literal["ADDED", "DELETED", "MODIFIED", "UNCHANGED"] = Field(default="MODIFIED")
     category: str = Field(
         default="clause",
         description="e.g. clause, payment_amount, date, responsibility, condition",
     )
     clause: str = Field(default="")
+    clause_name: str = Field(default="")
     original_page: Optional[int] = Field(default=None, ge=1)
     revised_page: Optional[int] = Field(default=None, ge=1)
+    updated_page: Optional[int] = Field(default=None, ge=1)
+    page_ref: str = Field(default="")
     original_text: str = Field(default="")
     revised_text: str = Field(default="")
+    updated_text: str = Field(default="")
     diff_excerpt: str = Field(default="")
+    original_tokens: List[Dict[str, str]] = Field(default_factory=list)
+    updated_tokens: List[Dict[str, str]] = Field(default_factory=list)
+    impact: str = Field(default="")
     ai_explanation: str = Field(
         default="",
         description="Plain-English AI explanation clearly separated from raw diff text.",

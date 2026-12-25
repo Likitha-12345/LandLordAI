@@ -19,8 +19,11 @@ from app.auth.service import (
     serialize_user,
 )
 from app.config import get_settings
+from app.database import collections
 from app.database.mongodb import get_db
+from app.models.document_models import utc_now
 from app.schemas.auth import (
+    LanguagePreferenceRequest,
     LoginRequest,
     MessageResponse,
     RegisterRequest,
@@ -110,3 +113,19 @@ def logout(
 def get_me(current_user: Dict[str, Any] = Depends(get_current_user)) -> UserPublic:
     """Return the verified current user profile."""
     return UserPublic(**serialize_user(current_user))
+
+
+@router.patch("/language", response_model=UserPublic)
+def update_preferred_language(
+    payload: LanguagePreferenceRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Database = Depends(get_db),
+) -> UserPublic:
+    """Persist the authenticated user's preferred UI & AI language in MongoDB."""
+    db[collections.USERS].update_one(
+        {"user_id": current_user["user_id"]},
+        {"$set": {"preferred_language": payload.preferred_language, "updated_at": utc_now()}},
+    )
+    updated = dict(current_user)
+    updated["preferred_language"] = payload.preferred_language
+    return UserPublic(**serialize_user(updated))

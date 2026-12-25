@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   FileText,
   Search,
@@ -24,6 +25,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ConfirmDialog from '../components/ConfirmDialog';
 
 export default function MyDocuments() {
+  const { t } = useTranslation();
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -93,9 +95,9 @@ export default function MyDocuments() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy-900">My Documents</h1>
+          <h1 className="text-2xl font-bold text-navy-900">{t('documents.title')}</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Search, open analyses, launch contract Q&amp;A, or delete uploaded files.
+            {t('documents.subtitle')}
           </p>
         </div>
         <Link to="/upload" className="btn-primary py-2">

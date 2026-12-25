@@ -19,7 +19,7 @@ from app.database.mongodb import get_db
 from app.documents.encryption import EncryptionError, decrypt_bytes
 from app.documents.storage import StorageNotFoundError, get_storage
 from app.documents.upload import process_and_store_upload
-from app.models.document_models import serialize_document
+from app.models.document_models import serialize_document, utc_now
 from app.retention.cleanup import delete_document_artifacts
 from app.schemas.document import (
     DeleteDocumentResponse,
@@ -87,6 +87,10 @@ def list_documents(
             {
                 "user_id": current_user["user_id"],
                 "status": {"$ne": "deletion_pending"},
+                "$or": [
+                    {"expires_at": {"$gt": utc_now()}},
+                    {"expires_at": {"$exists": False}},
+                ],
             }
         )
         .sort("upload_date", DESCENDING)

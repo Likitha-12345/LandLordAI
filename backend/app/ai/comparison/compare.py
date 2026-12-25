@@ -40,15 +40,116 @@ _EXPLAIN_SYSTEM_PROMPT = (
     "You are explaining textual differences between two versions of a contract.\n"
     "The exact diffs were computed deterministically by difflib; do NOT alter or invent text.\n"
     "For each change id, write a concise plain-English explanation of what changed and "
-    "why it may matter, without claiming legal validity or giving legal advice.\n\n"
+    "a neutral impact assessment describing why it may matter, without claiming legal "
+    "validity or giving legal advice.\n\n"
     "Return a JSON object:\n"
     "{\n"
     '  "overview": "2-3 sentence summary of the most important changes",\n'
     '  "explanations": [\n'
-    '    {"id": "CHG-1", "category": "payment_amount|date|responsibility|condition|clause", "explanation": "Plain-English explanation"}\n'
+    '    {"id": "CHG-1", "category": "payment_amount|date|responsibility|condition|clause", "explanation": "Plain-English explanation", "impact": "Neutral impact note"}\n'
     "  ]\n"
     "}"
 )
+
+
+def _tokenize_for_diff(text: str) -> List[str]:
+    """Split text into words, currency/number amounts (e.g. ₹18,000), punctuation, and whitespace."""
+    return re.findall(r"\s+|[₹$€£]?\d[\d,]*(?:\.\d+)?|\w+|[^\s\w]+", text or "", re.UNICODE)
+
+
+def compute_word_diff_tokens(
+    original_text: str,
+    updated_text: str,
+) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
+    """Compute safe structured word-level diff tokens for original and updated text.
+
+    Each token is {"text": str, "kind": "equal" | "removed" | "added"}.
+    Surrounding unchanged text stays marked "equal" so only changed words highlight.
+    """
+    orig_tokens = _tokenize_for_diff(original_text)
+    upd_tokens = _tokenize_for_diff(updated_text)
+
+    if not orig_tokens and not upd_tokens:
+        return [], []
+    if not orig_tokens:
+        return [], [{"text": updated_text, "kind": "added"}]
+    if not upd_tokens:
+        return [{"text": original_text, "kind": "removed"}], []
+
+    matcher = difflib.SequenceMatcher(a=orig_tokens, b=upd_tokens, autojunk=False)
+    orig_out: List[Dict[str, str]] = []
+    upd_out: List[Dict[str, str]] = []
+
+    def _append(buf: List[Dict[str, str]], text: str, kind: str) -> None:
+        if not text:
+            return
+        if buf and buf[-1]["kind"] == kind:
+            buf[-1]["text"] += text
+        else:
+            buf.append({"text": text, "kind": kind})
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        orig_seg = "".join(orig_tokens[i1:i2])
+        upd_seg = "".join(upd_tokens[j1:j2])
+        if tag == "equal":
+            _append(orig_out, orig_seg, "equal")
+            _append(upd_out, upd_seg, "equal")
+        elif tag == "delete":
+            _append(orig_out, orig_seg, "removed")
+        elif tag == "insert":
+            _append(upd_out, upd_seg, "added")
+        elif tag == "replace":
+            _append(orig_out, orig_seg, "removed")
+            _append(upd_out, upd_seg, "added")
+
+    return orig_out, upd_out
+
+
+def _build_page_ref(orig_page: Optional[int], upd_page: Optional[int]) -> str:
+    if orig_page and upd_page:
+        return f"Page {orig_page}" if orig_page == upd_page else f"Original p.{orig_page} → Updated p.{upd_page}"
+    if upd_page:
+        return f"Updated p.{upd_page}"
+    if orig_page:
+        return f"Original p.{orig_page}"
+    return ""
+
+
+def _make_change(
+    *,
+    change_num: int,
+    change_type_lower: str,
+    clause: str,
+    orig_page: Optional[int],
+    upd_page: Optional[int],
+    original_text: str,
+    updated_text: str,
+) -> ComparisonChange:
+    orig_clean = original_text or ""
+    upd_clean = updated_text or ""
+    orig_tokens, upd_tokens = compute_word_diff_tokens(orig_clean, upd_clean)
+    return ComparisonChange(
+        id=f"CHG-{change_num}",
+        type=change_type_lower,  # type: ignore[arg-type]
+        change_type=change_type_lower.upper(),  # type: ignore[arg-type]
+        category=_classify_change(orig_clean, upd_clean),
+        clause=clause,
+        clause_name=clause,
+        original_page=orig_page,
+        revised_page=upd_page,
+        updated_page=upd_page,
+        page_ref=_build_page_ref(orig_page, upd_page),
+        original_text=orig_clean,
+        revised_text=upd_clean,
+        updated_text=upd_clean,
+        diff_excerpt=_unified_diff_excerpt(orig_clean, upd_clean),
+        original_tokens=orig_tokens,
+        updated_tokens=upd_tokens,
+        impact="",
+        ai_explanation="",
+        explanation="",
+        explanation_source="diff_only",
+    )
 
 
 def _segment_pages(pages: List[PageContent]) -> List[Dict[str, Any]]:
@@ -123,41 +224,29 @@ def _compute_raw_changes(
 
         if tag == "insert":
             for seg in rev_segments[j1:j2]:
-                diff_text = _unified_diff_excerpt("", seg["text"])
                 changes.append(
-                    ComparisonChange(
-                        id=f"CHG-{change_num}",
-                        type="added",
-                        category=_classify_change("", seg["text"]),
+                    _make_change(
+                        change_num=change_num,
+                        change_type_lower="added",
                         clause=seg["clause"],
-                        original_page=None,
-                        revised_page=seg["page"],
+                        orig_page=None,
+                        upd_page=seg["page"],
                         original_text="",
-                        revised_text=seg["text"],
-                        diff_excerpt=diff_text,
-                        ai_explanation="",
-                        explanation="",
-                        explanation_source="diff_only",
+                        updated_text=seg["text"],
                     )
                 )
                 change_num += 1
         elif tag == "delete":
             for seg in orig_segments[i1:i2]:
-                diff_text = _unified_diff_excerpt(seg["text"], "")
                 changes.append(
-                    ComparisonChange(
-                        id=f"CHG-{change_num}",
-                        type="deleted",
-                        category=_classify_change(seg["text"], ""),
+                    _make_change(
+                        change_num=change_num,
+                        change_type_lower="deleted",
                         clause=seg["clause"],
-                        original_page=seg["page"],
-                        revised_page=None,
+                        orig_page=seg["page"],
+                        upd_page=None,
                         original_text=seg["text"],
-                        revised_text="",
-                        diff_excerpt=diff_text,
-                        ai_explanation="",
-                        explanation="",
-                        explanation_source="diff_only",
+                        updated_text="",
                     )
                 )
                 change_num += 1
@@ -169,59 +258,43 @@ def _compute_raw_changes(
             for idx in range(pair_count):
                 o_seg = orig_slice[idx]
                 r_seg = rev_slice[idx]
-                diff_text = _unified_diff_excerpt(o_seg["text"], r_seg["text"])
                 changes.append(
-                    ComparisonChange(
-                        id=f"CHG-{change_num}",
-                        type="modified",
-                        category=_classify_change(o_seg["text"], r_seg["text"]),
+                    _make_change(
+                        change_num=change_num,
+                        change_type_lower="modified",
                         clause=r_seg["clause"] or o_seg["clause"],
-                        original_page=o_seg["page"],
-                        revised_page=r_seg["page"],
+                        orig_page=o_seg["page"],
+                        upd_page=r_seg["page"],
                         original_text=o_seg["text"],
-                        revised_text=r_seg["text"],
-                        diff_excerpt=diff_text,
-                        ai_explanation="",
-                        explanation="",
-                        explanation_source="diff_only",
+                        updated_text=r_seg["text"],
                     )
                 )
                 change_num += 1
 
             for o_seg in orig_slice[pair_count:]:
                 changes.append(
-                    ComparisonChange(
-                        id=f"CHG-{change_num}",
-                        type="deleted",
-                        category=_classify_change(o_seg["text"], ""),
+                    _make_change(
+                        change_num=change_num,
+                        change_type_lower="deleted",
                         clause=o_seg["clause"],
-                        original_page=o_seg["page"],
-                        revised_page=None,
+                        orig_page=o_seg["page"],
+                        upd_page=None,
                         original_text=o_seg["text"],
-                        revised_text="",
-                        diff_excerpt=_unified_diff_excerpt(o_seg["text"], ""),
-                        ai_explanation="",
-                        explanation="",
-                        explanation_source="diff_only",
+                        updated_text="",
                     )
                 )
                 change_num += 1
 
             for r_seg in rev_slice[pair_count:]:
                 changes.append(
-                    ComparisonChange(
-                        id=f"CHG-{change_num}",
-                        type="added",
-                        category=_classify_change("", r_seg["text"]),
+                    _make_change(
+                        change_num=change_num,
+                        change_type_lower="added",
                         clause=r_seg["clause"],
-                        original_page=None,
-                        revised_page=r_seg["page"],
+                        orig_page=None,
+                        upd_page=r_seg["page"],
                         original_text="",
-                        revised_text=r_seg["text"],
-                        diff_excerpt=_unified_diff_excerpt("", r_seg["text"]),
-                        ai_explanation="",
-                        explanation="",
-                        explanation_source="diff_only",
+                        updated_text=r_seg["text"],
                     )
                 )
                 change_num += 1
@@ -305,6 +378,8 @@ def _enrich_with_groq(
             ch.ai_explanation = text
             ch.explanation = text
             ch.explanation_source = "ai_generated"
+            if enriched.get("impact"):
+                ch.impact = str(enriched["impact"]).strip()
             cat = str(enriched.get("category") or "").strip().lower()
             if cat in {"payment_amount", "date", "responsibility", "condition", "clause"}:
                 ch.category = cat

@@ -538,3 +538,199 @@ export async function downloadReport(
   URL.revokeObjectURL(url);
   return { downloaded: true, format: ext };
 }
+
+/**
+ * GET /chat/documents — list all active documents available for universal RAG chat.
+ */
+export async function getChatDocuments() {
+  if (USE_MOCK_API) {
+    return getDocuments();
+  }
+  const response = await api.get('/chat/documents');
+  return Array.isArray(response.data) ? response.data : [];
+}
+
+/**
+ * POST /chat/upload — upload & index one or multiple documents directly inside chatbot.
+ * Supports PDF, DOCX, TXT, MD, CSV, XLSX, PPTX, PNG, JPG.
+ */
+export async function uploadChatDocuments(files, onUploadProgress, language = 'en') {
+  if (USE_MOCK_API) {
+    const uploaded = [];
+    for (const file of files) {
+      const res = await uploadDocument(file, onUploadProgress, { language });
+      uploaded.push({
+        document_id: res.document_id,
+        filename: res.filename,
+        file_type: (file.name.split('.').pop() || '').toLowerCase(),
+        file_size: file.size,
+        status: 'ready',
+        indexed_chunks: 1,
+      });
+    }
+    return { uploaded_count: uploaded.length, failed_count: 0, documents: uploaded };
+  }
+
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  formData.append('language', language || 'en');
+
+  const response = await api.post('/chat/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 120000,
+    onUploadProgress: (event) => {
+      if (event.total) {
+        onUploadProgress?.(Math.round((event.loaded * 100) / event.total));
+      }
+    },
+  });
+  return response.data;
+}
+
+/**
+ * POST /chat/multi-document — query across one or more selected documents.
+ */
+export async function askMultiDocumentQuestion(
+  documentIds,
+  question,
+  language = 'en',
+  conversationId = null
+) {
+  if (USE_MOCK_API) {
+    const targetId = documentIds[0];
+    const reply = await askContractQuestion(targetId, question, language);
+    return {
+      conversation_id: conversationId || `CONV-MOCK`,
+      document_ids: documentIds,
+      question,
+      citations: [],
+      ...reply,
+    };
+  }
+
+  const payload = {
+    document_ids: documentIds,
+    question,
+    language: language || 'en',
+  };
+  if (conversationId) payload.conversation_id = conversationId;
+
+  const response = await api.post('/chat/multi-document', payload, {
+    timeout: 60000,
+  });
+  return response.data;
+}
+
+/**
+ * DELETE /chat/documents/{id} — delete chat document and its ChromaDB vectors.
+ */
+export async function deleteChatDocument(documentId) {
+  if (USE_MOCK_API) {
+    return deleteDocument(documentId);
+  }
+  const response = await api.delete(`/chat/documents/${encodeURIComponent(documentId)}`);
+  return response.data;
+}
+
+/**
+ * DELETE /chat/{id}/history — clear chat history for a single document.
+ */
+export async function clearDocumentChatHistory(documentId) {
+  if (USE_MOCK_API) return { cleared: true, deleted_count: 0 };
+  const response = await api.delete(`/chat/${encodeURIComponent(documentId)}/history`);
+  return response.data;
+}
+
+/**
+ * DELETE /chat/conversations/{conversationId} — clear a multi-document conversation.
+ */
+export async function clearConversationHistory(conversationId) {
+  if (USE_MOCK_API) return { cleared: true, deleted_count: 0 };
+  const response = await api.delete(`/chat/conversations/${encodeURIComponent(conversationId)}`);
+  return response.data;
+}
+
+/**
+ * POST /analysis/{id}/summary — generate (or retrieve cached) multilingual summary.
+ */
+export async function generateLocalizedSummary(documentId, language = 'en', forceRegenerate = false) {
+  if (USE_MOCK_API) {
+    const analysis = await getContractAnalysis(documentId, language);
+    return {
+      document_id: documentId,
+      language,
+      text: analysis?.translated_summary?.text || analysis?.summary || '',
+      sections: {},
+      cached: false,
+      isFallback: Boolean(analysis?.translated_summary?.isFallback),
+      note: analysis?.translated_summary?.note || '',
+    };
+  }
+  const response = await api.post(
+    `/analysis/${encodeURIComponent(documentId)}/summary`,
+    { language, force_regenerate: Boolean(forceRegenerate) },
+    { timeout: 60000 }
+  );
+  return response.data;
+}
+
+/**
+ * Persistent chat conversation management endpoints.
+ */
+export async function listConversations(search = '') {
+  if (USE_MOCK_API) return [];
+  const response = await api.get('/chat/conversations', {
+    params: search?.trim() ? { q: search.trim() } : undefined,
+  });
+  return Array.isArray(response.data) ? response.data : [];
+}
+
+export async function createConversation({ title = '', documentIds = [], language = 'en' } = {}) {
+  if (USE_MOCK_API) {
+    return {
+      conversation_id: `CONV-MOCK-${Date.now()}`,
+      title: title || 'New Conversation',
+      document_ids: documentIds,
+      language,
+      message_count: 0,
+    };
+  }
+  const response = await api.post('/chat/conversations', {
+    title,
+    document_ids: documentIds,
+    language,
+  });
+  return response.data;
+}
+
+export async function getConversation(conversationId) {
+  if (USE_MOCK_API) return null;
+  const response = await api.get(`/chat/conversations/${encodeURIComponent(conversationId)}`);
+  return response.data;
+}
+
+export async function sendConversationMessage(conversationId, { question, language = 'auto', documentIds = null }) {
+  if (USE_MOCK_API) {
+    return askMultiDocumentQuestion(documentIds || [], question, language, conversationId);
+  }
+  const payload = { question, language: language || 'auto' };
+  if (Array.isArray(documentIds) && documentIds.length > 0) {
+    payload.document_ids = documentIds;
+  }
+  const response = await api.post(
+    `/chat/conversations/${encodeURIComponent(conversationId)}/messages`,
+    payload,
+    { timeout: 60000 }
+  );
+  return response.data;
+}
+
+export async function renameConversation(conversationId, title) {
+  if (USE_MOCK_API) return { conversation_id: conversationId, title };
+  const response = await api.patch(`/chat/conversations/${encodeURIComponent(conversationId)}`, {
+    title,
+  });
+  return response.data;
+}

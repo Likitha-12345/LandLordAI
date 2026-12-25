@@ -47,6 +47,8 @@ reports/generated/
 # Vector Database
 # =========================
 chroma_db/
+faiss_index/
+*.faiss
 vectorstore/
 *.sqlite3
 

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
+  const { t } = useTranslation();
   const { login, loading, isMockMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -26,13 +28,21 @@ export default function Login() {
     setError('');
     setSuccess('');
 
-    if (!email.trim() || !password) {
+    const cleanEmail = email.trim();
+    const emailRegex =
+      /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
+    if (!cleanEmail || !password) {
       setError('Please enter both your email address and password.');
+      return;
+    }
+    if (/\s/.test(cleanEmail) || !emailRegex.test(cleanEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
     try {
-      await login({ email, password, rememberMe });
+      await login({ email: cleanEmail, password, rememberMe });
       setSuccess('Signed in successfully. Opening dashboard...');
       setTimeout(() => navigate(redirectPath, { replace: true }), 400);
     } catch (err) {
@@ -57,10 +67,10 @@ export default function Login() {
               <ShieldCheck className="h-5 w-5" />
             </div>
             <h1 className="mt-4 text-2xl font-bold text-navy-900">
-              Welcome back
+              {t('auth.welcomeBack')}
             </h1>
             <p className="mt-1.5 text-sm text-slate-600">
-              Sign in to access your ClauseWise contract workspace.
+              {t('auth.loginSubtitle')}
             </p>
           </div>
 

@@ -4,7 +4,9 @@ import {
   registerUser,
   logoutUser,
   getCurrentMockUser,
+  updateUserLanguage,
 } from '../services/authService';
+import { setAppLanguage, normalizeAppLanguage } from '../i18n';
 import {
   USE_MOCK_API,
   setUnauthorizedHandler,
@@ -36,6 +38,9 @@ export function AuthProvider({ children }) {
         email: credentials.email,
       };
       setUser(userObj);
+      if (userObj?.preferred_language) {
+        setAppLanguage(userObj.preferred_language);
+      }
       return data;
     } finally {
       setLoading(false);
@@ -61,6 +66,22 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const changeLanguage = useCallback(
+    async (langCode) => {
+      const normalized = setAppLanguage(langCode);
+      setUser((prev) => (prev ? { ...prev, preferred_language: normalized } : prev));
+      if (user) {
+        try {
+          await updateUserLanguage(normalized);
+        } catch {
+          // Non-blocking: UI already switched and saved to localStorage
+        }
+      }
+      return normalized;
+    },
+    [user]
+  );
+
   const value = {
     user,
     isAuthenticated: Boolean(user),
@@ -68,6 +89,8 @@ export function AuthProvider({ children }) {
     login,
     register,
     logout,
+    changeLanguage,
+    preferredLanguage: normalizeAppLanguage(user?.preferred_language || localStorage.getItem('landlordai_lang') || 'en'),
     isMockMode: USE_MOCK_API,
   };
 

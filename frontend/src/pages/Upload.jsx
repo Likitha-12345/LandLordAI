@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
 import {
   ShieldCheck,
   Sparkles,
@@ -20,9 +22,11 @@ import { SUPPORTED_LANGUAGES } from '../services/mockExtensions';
 
 export default function Upload() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+  const { preferredLanguage } = useAuth();
   const [selectedFile, setSelectedFile] = useState(null);
   const [isScanned, setIsScanned] = useState(false);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState(preferredLanguage || 'en');
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('idle'); // idle | uploading | analyzing | done
   const [error, setError] = useState('');
@@ -79,10 +83,9 @@ export default function Upload() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy-900">Upload Contract</h1>
+        <h1 className="text-2xl font-bold text-navy-900">{t('upload.title')}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Upload a PDF, DOCX, or scanned agreement image to extract text, identify
-          sections, explain legal jargon, and build a review checklist.
+          {t('upload.subtitle')}
         </p>
       </div>
 

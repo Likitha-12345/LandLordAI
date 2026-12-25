@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   FileText,
   CheckCircle2,
@@ -21,6 +22,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import ConfirmDialog from '../components/ConfirmDialog';
 
 export default function Dashboard() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -107,10 +109,10 @@ export default function Dashboard() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-navy-900">
-            Welcome back, {firstName}
+            {t('dashboard.title')} — {firstName}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Monitor uploaded agreements, review analyses, and manage scheduled deletions.
+            {t('dashboard.subtitle')}
           </p>
         </div>
 

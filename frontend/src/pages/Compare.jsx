@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   GitCompare,
   PlusCircle,
@@ -36,6 +37,7 @@ const CHANGE_STYLES = {
 };
 
 export default function Compare() {
+  const { t } = useTranslation();
   const [originalFile, setOriginalFile] = useState(null);
   const [revisedFile, setRevisedFile] = useState(null);
   const [comparing, setComparing] = useState(false);
@@ -60,10 +62,9 @@ export default function Compare() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy-900">Compare Contracts</h1>
+        <h1 className="text-2xl font-bold text-navy-900">{t('compare.title')}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Upload an original agreement and a revised version to highlight added,
-          deleted, and modified clauses side by side.
+          {t('compare.subtitle')}
         </p>
       </div>
 
@@ -234,9 +235,20 @@ export default function Compare() {
                   change.type?.toLowerCase() === changeFilter
               )
               .map((change, idx) => {
-              const style =
-                CHANGE_STYLES[change.type?.toLowerCase()] || CHANGE_STYLES.modified;
+              const kind = (change.change_type || change.type || 'modified').toLowerCase();
+              const style = CHANGE_STYLES[kind] || CHANGE_STYLES.modified;
               const Icon = style.icon;
+              const originalText = change.original_text ?? '';
+              const updatedText = change.updated_text ?? change.revised_text ?? '';
+              const origTokens = Array.isArray(change.original_tokens) ? change.original_tokens : [];
+              const updTokens = Array.isArray(change.updated_tokens) ? change.updated_tokens : [];
+              const pageRef =
+                change.page_ref ||
+                (change.original_page || change.updated_page || change.revised_page
+                  ? `Original p.${change.original_page || '-'} → Updated p.${change.updated_page || change.revised_page || '-'}`
+                  : '');
+              const explanationText = change.ai_explanation || change.explanation || '';
+
               return (
                 <div
                   key={change.id || idx}
@@ -248,15 +260,15 @@ export default function Compare() {
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}
                       >
                         <Icon className="h-3.5 w-3.5" />
-                        {style.label}
+                        {(change.change_type || style.label).toUpperCase()}
                       </span>
                       <h3 className="text-sm font-semibold text-navy-900">
-                        {change.clause}
+                        {change.clause_name || change.clause || `Change ${idx + 1}`}
                       </h3>
                     </div>
-                    {change.page_ref && (
+                    {pageRef && (
                       <span className="text-xs font-medium text-slate-500">
-                        {change.page_ref}
+                        {pageRef}
                       </span>
                     )}
                   </div>
@@ -267,10 +279,37 @@ export default function Compare() {
                         style.originalBg || 'border-slate-200 bg-slate-50'
                       }`}
                     >
-                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Original Text
                       </p>
-                      <p className="text-slate-700">{change.original_text}</p>
+                      {kind === 'added' ? (
+                        <p className="italic text-slate-400">
+                          Not present in the original contract.
+                        </p>
+                      ) : origTokens.length > 0 && kind === 'modified' ? (
+                        <p className="whitespace-pre-wrap text-slate-700">
+                          {origTokens.map((tok, i) =>
+                            tok.kind === 'removed' ? (
+                              <mark
+                                key={i}
+                                className="rounded bg-red-200/80 px-0.5 text-red-900 line-through decoration-red-600"
+                              >
+                                {tok.text}
+                              </mark>
+                            ) : (
+                              <React.Fragment key={i}>{tok.text}</React.Fragment>
+                            )
+                          )}
+                        </p>
+                      ) : (
+                        <p className="whitespace-pre-wrap text-slate-700">
+                          {originalText || (
+                            <span className="italic text-slate-400">
+                              No original text extracted for this clause.
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
 
                     <div
@@ -278,20 +317,57 @@ export default function Compare() {
                         style.updatedBg || 'border-slate-200 bg-slate-50'
                       }`}
                     >
-                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         Updated Text
                       </p>
-                      <p className="text-slate-800">{change.updated_text}</p>
+                      {kind === 'deleted' ? (
+                        <p className="italic text-red-700">
+                          Removed in the revised contract.
+                        </p>
+                      ) : updTokens.length > 0 && kind === 'modified' ? (
+                        <p className="whitespace-pre-wrap text-slate-800">
+                          {updTokens.map((tok, i) =>
+                            tok.kind === 'added' ? (
+                              <mark
+                                key={i}
+                                className="rounded bg-emerald-200/90 px-0.5 font-semibold text-emerald-950"
+                              >
+                                {tok.text}
+                              </mark>
+                            ) : (
+                              <React.Fragment key={i}>{tok.text}</React.Fragment>
+                            )
+                          )}
+                        </p>
+                      ) : (
+                        <p className="whitespace-pre-wrap text-slate-800">
+                          {updatedText || (
+                            <span className="italic text-slate-400">
+                              Updated text unavailable for this change.
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  {change.explanation && (
-                    <div className="mt-3.5 flex items-start gap-2 rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
-                      <span>
-                        <strong className="text-navy-900">What changed:</strong>{' '}
-                        {change.explanation}
-                      </span>
+                  {(explanationText || change.impact) && (
+                    <div className="mt-3.5 space-y-1.5 rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                      {explanationText && (
+                        <div className="flex items-start gap-2">
+                          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                          <span>
+                            <strong className="text-navy-900">Change explanation:</strong>{' '}
+                            {explanationText}
+                          </span>
+                        </div>
+                      )}
+                      {change.impact && (
+                        <p className="pl-5 text-[11px] text-slate-600">
+                          <strong className="text-navy-900">Potential impact:</strong>{' '}
+                          {change.impact}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

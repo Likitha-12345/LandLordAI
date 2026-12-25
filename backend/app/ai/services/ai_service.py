@@ -18,7 +18,7 @@ from app.ai.extraction import extract_document, normalize_pages
 from app.ai.rag.chatbot import ContractRAGChatbot
 from app.ai.rag.chunking import chunk_pages
 from app.ai.rag.embeddings import EmbeddingError, EmbeddingProvider, SentenceTransformerEmbedder
-from app.ai.rag.vectorstore import ChromaVectorStore, VectorStoreError
+from app.ai.rag.vectorstore import ChromaVectorStore, VectorStoreError, get_vectorstore
 from app.ai.reports.generator import generate_analysis_report as _generate_pdf_report
 from app.ai.schemas.analysis_schema import (
     LEGAL_DISCLAIMER,
@@ -38,13 +38,17 @@ from app.ai_integration.service import AIProviderInterface
 logger = logging.getLogger(__name__)
 
 _CONSOLIDATED_ANALYSIS_PROMPT = (
-    "Analyze the uploaded contract and extract structured information in simple, clear English.\n"
+    "Analyze the uploaded contract and extract structured information.\n"
     "STRICT RULES:\n"
     "- Base every item strictly on the contract text. Never invent missing dates, names, amounts, or contact details.\n"
-    "- Preserve original currency symbols/codes and exact amounts.\n"
+    "- Preserve original legal/company names, dates, numbers, currency symbols/codes, clause numbers, and `original_excerpt` verbatim.\n"
     "- Set contact_details to null unless explicitly written in the contract.\n"
     "- Do NOT claim the contract is legally valid or invalid, and do NOT give legal advice.\n"
-    '- For potential_risks.label use ONLY: "Needs Review", "Important", "Unclear", or "Missing Information".\n\n'
+    '- For potential_risks.label use ONLY: "Needs Review", "Important", "Unclear", or "Missing Information".\n'
+    "- CRITICAL LANGUAGE RULE: Generate EVERY explanatory field, heading, summary, glossary definition, "
+    "party role/responsibility, date label/detail, payment item/frequency/penalty/refund condition, "
+    "clause category/title/explanation, obligation, risk title/description/why_it_matters/suggested_question "
+    "in the requested target language. Do NOT leave any generated explanation in another language.\n\n"
     "Return a single JSON object with keys:\n"
     "{\n"
     '  "summary_details": {\n'
@@ -214,34 +218,152 @@ def _parse_consolidated_payload(
     return summary_details, parties, dates, clauses, payments, obligations, risks
 
 
-def _build_source_references(result: ContractAnalysisResult) -> List[SourceReference]:
-    """Aggregate deduplicated source page/clause citations from extracted items."""
+def _find_excerpt_on_page(pages_by_num: Dict[int, str], page: int, keywords: List[str], fallback: str = "") -> str:
+    """Find a short verbatim excerpt from the matching page containing any keyword."""
+    text = (pages_by_num.get(page) or "").strip()
+    if not text:
+        return fallback[:220]
+
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    clean_keys = [k.lower() for k in keywords if k and len(k.strip()) >= 3]
+    for line in lines:
+        low = line.lower()
+        if any(key in low for key in clean_keys):
+            return line[:220]
+    # Fallback to first meaningful line on that page
+    for line in lines:
+        if len(line) >= 20:
+            return line[:220]
+    return fallback[:220]
+
+
+def _clean_clause_label(raw_clause: str, fallback: str) -> str:
+    """Avoid generic repeated labels like 'Page 1' or 'p.1'."""
+    cleaned = (raw_clause or "").strip()
+    if not cleaned:
+        return fallback
+    low = cleaned.lower()
+    if low.startswith("page ") and len(low) <= 10:
+        return fallback
+    if low.startswith("p.") and len(low) <= 8:
+        return fallback
+    # Strip leading "Page N - " prefix if present so badge stays clean
+    parts = [p.strip() for p in cleaned.split("-", 1)]
+    if len(parts) == 2 and parts[0].lower().startswith("page "):
+        return parts[1] or fallback
+    return cleaned
+
+
+def _build_source_references(
+    result: ContractAnalysisResult,
+    *,
+    pages: Optional[List[PageContent]] = None,
+    source_type: str = "PDF",
+) -> List[SourceReference]:
+    """Aggregate deduplicated, meaningful source citations with verbatim excerpts."""
     seen = set()
     refs: List[SourceReference] = []
+    pages_by_num: Dict[int, str] = {p.page: p.text for p in (pages or [])}
+    doc_name = result.filename or result.document_id
 
-    def _add(page: Optional[int], clause: str, section: str, note: str) -> None:
+    def _add(
+        page: Optional[int],
+        section_title: str,
+        clause_name: str,
+        note: str,
+        excerpt_hint: str = "",
+        keywords: Optional[List[str]] = None,
+        score: Optional[float] = None,
+    ) -> None:
         if not page or page < 1:
             return
-        key = (page, clause, section)
-        if key in seen:
+        clean_clause = _clean_clause_label(clause_name, section_title)
+        clean_section = (section_title or "Contract Clause").strip()
+        dedup_key = (page, clean_section.lower(), clean_clause.lower())
+        if dedup_key in seen:
             return
-        seen.add(key)
-        refs.append(SourceReference(page=page, clause=clause, section=section, note=note))
+        seen.add(dedup_key)
 
-    for p in result.parties:
-        _add(p.page, p.source or p.name, "Parties", f"{p.name} ({p.role})")
-    for d in result.important_dates:
-        _add(d.page, d.source or d.label, "Important Dates", f"{d.label}: {d.date}")
-    for pm in result.payment_terms:
-        _add(pm.page, pm.source or pm.item, "Payment Terms", f"{pm.item}: {pm.amount}")
+        excerpt = (
+            excerpt_hint.strip()[:220]
+            if excerpt_hint and len(excerpt_hint.strip()) >= 15
+            else _find_excerpt_on_page(
+                pages_by_num,
+                page,
+                keywords or [clean_clause, clean_section, note],
+                fallback=note,
+            )
+        )
+        refs.append(
+            SourceReference(
+                document_id=result.document_id,
+                document_name=doc_name,
+                source_type=source_type.upper(),
+                page=page,
+                page_number=page,
+                section_title=clean_section,
+                clause_name=clean_clause,
+                topic=clean_clause,
+                clause=clean_clause,
+                section=clean_section,
+                excerpt=excerpt,
+                note=note,
+                relevance_score=score,
+                chunk_id=f"{result.document_id}:p{page}:r{len(refs) + 1}",
+            )
+        )
+
     for cl in result.clauses:
-        _add(cl.page, cl.source or cl.title, cl.category, cl.title)
+        _add(
+            cl.page,
+            cl.category,
+            cl.title,
+            cl.explanation or cl.title,
+            excerpt_hint=cl.original_excerpt,
+            keywords=[cl.title, cl.category],
+        )
+    for pm in result.payment_terms:
+        _add(
+            pm.page,
+            "Payment Terms",
+            pm.item,
+            f"{pm.item}: {pm.amount}",
+            keywords=[pm.item, pm.amount],
+        )
+    for d in result.important_dates:
+        _add(
+            d.page,
+            "Important Dates",
+            d.label,
+            f"{d.label}: {d.date}",
+            keywords=[d.label, d.date],
+        )
+    for p in result.parties:
+        _add(
+            p.page,
+            "Parties Involved",
+            f"{p.name} ({p.role})",
+            p.responsibilities or p.role,
+            keywords=[p.name, p.role],
+        )
     for ob in result.obligations:
-        _add(ob.page, ob.source or ob.party, "Obligations", ob.obligation[:120])
+        _add(
+            ob.page,
+            "Obligations",
+            f"{ob.party} Obligation",
+            ob.obligation[:160],
+            keywords=[ob.party, ob.obligation[:30]],
+        )
     for r in result.potential_risks:
-        _add(r.page, r.source or r.relevant_clause, "Review Flags", r.title)
+        _add(
+            r.page,
+            "Review Flags",
+            r.relevant_clause or r.title,
+            r.description or r.title,
+            keywords=[r.relevant_clause, r.title],
+        )
 
-    return sorted(refs, key=lambda item: (item.page, item.section, item.clause))
+    return sorted(refs, key=lambda item: (item.page, item.section_title, item.clause_name))
 
 
 def _derive_condition_lists(
@@ -312,7 +434,7 @@ class LandLordAIService:
     ) -> None:
         self.llm_client = llm_client or GroqLLMClient()
         self.embedder: EmbeddingProvider = embedder or SentenceTransformerEmbedder()
-        self.vectorstore = vectorstore or ChromaVectorStore()
+        self.vectorstore = vectorstore or get_vectorstore()
         self.chatbot = ContractRAGChatbot(
             vectorstore=self.vectorstore,
             embedder=self.embedder,
@@ -405,7 +527,8 @@ class LandLordAIService:
             glossary=summary_details.glossary,
             disclaimer=LEGAL_DISCLAIMER,
         )
-        result.source_references = _build_source_references(result)
+        source_type = (filename.rsplit(".", 1)[-1].upper() if filename and "." in filename else "PDF")
+        result.source_references = _build_source_references(result, pages=page_list, source_type=source_type)
         result.checklist = _build_checklist(result)
 
         if index_for_rag:

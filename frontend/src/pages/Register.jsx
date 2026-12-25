@@ -30,20 +30,49 @@ export default function Register() {
     setServerError('');
   };
 
+  const EMAIL_REGEX =
+    /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
+  const passwordRules = [
+    { label: 'At least 12 characters', ok: form.password.length >= 12 },
+    { label: 'One uppercase letter (A-Z)', ok: /[A-Z]/.test(form.password) },
+    { label: 'One lowercase letter (a-z)', ok: /[a-z]/.test(form.password) },
+    { label: 'One number (0-9)', ok: /\d/.test(form.password) },
+    { label: 'One special character (!@#$...)', ok: /[^A-Za-z0-9\s]/.test(form.password) },
+    { label: 'No spaces or whitespace', ok: form.password.length > 0 && !/\s/.test(form.password) },
+  ];
+
   const validate = () => {
     const next = {};
     if (!form.name.trim() || form.name.trim().length < 2) {
       next.name = 'Please enter your full name (at least 2 characters).';
     }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(form.email.trim())) {
-      next.email = 'Please enter a valid email address.';
+    const cleanEmail = form.email.trim();
+    if (!cleanEmail) {
+      next.email = 'Email address is required.';
+    } else if (cleanEmail.length > 254) {
+      next.email = 'Email address cannot exceed 254 characters.';
+    } else if (/\s/.test(cleanEmail)) {
+      next.email = 'Email address cannot contain spaces.';
+    } else if ((cleanEmail.match(/@/g) || []).length !== 1 || cleanEmail.includes('..') || !EMAIL_REGEX.test(cleanEmail)) {
+      next.email = 'Please enter a valid email address (e.g., user@example.com).';
     }
-    if (form.password.length < 8) {
-      next.password = 'Password must be at least 8 characters long.';
-    } else if (!/(?=.*[A-Za-z])(?=.*\d)/.test(form.password)) {
-      next.password = 'Include at least one letter and one number.';
+
+    const pwErrors = [];
+    if (form.password.length < 12) pwErrors.push('at least 12 characters');
+    if (form.password.length > 128) pwErrors.push('no more than 128 characters');
+    if (/\s/.test(form.password)) pwErrors.push('no spaces');
+    if (!/[A-Z]/.test(form.password)) pwErrors.push('one uppercase letter');
+    if (!/[a-z]/.test(form.password)) pwErrors.push('one lowercase letter');
+    if (!/\d/.test(form.password)) pwErrors.push('one number');
+    if (!/[^A-Za-z0-9\s]/.test(form.password)) pwErrors.push('one special character');
+    if (form.password && (/^\d+$/.test(form.password) || /^[A-Za-z]+$/.test(form.password))) {
+      pwErrors.push('a mix of character types');
     }
+    if (pwErrors.length > 0) {
+      next.password = `Password must include: ${pwErrors.join(', ')}.`;
+    }
+
     if (form.confirmPassword !== form.password) {
       next.confirmPassword = 'Passwords do not match.';
     }
@@ -172,7 +201,7 @@ export default function Register() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   className={`input-field pr-10 ${errors.password ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
-                  placeholder="At least 8 characters"
+                  placeholder="Minimum 12 characters"
                   value={form.password}
                   onChange={(e) => handleChange('password', e.target.value)}
                 />
@@ -188,6 +217,23 @@ export default function Register() {
               {errors.password && (
                 <p className="mt-1 text-xs text-red-600">{errors.password}</p>
               )}
+              <ul className="mt-2 grid grid-cols-1 gap-1 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[11px] sm:grid-cols-2">
+                {passwordRules.map((rule) => (
+                  <li
+                    key={rule.label}
+                    className={`flex items-center gap-1.5 ${
+                      rule.ok ? 'text-emerald-700 font-medium' : 'text-slate-500'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        rule.ok ? 'bg-emerald-600' : 'bg-slate-300'
+                      }`}
+                    />
+                    <span>{rule.label}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div>

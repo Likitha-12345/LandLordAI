@@ -10,6 +10,12 @@ import zipfile
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+try:
+    import faiss  # noqa: F401  # Load before chromadb/onnxruntime to avoid Windows OpenMP DLL conflict
+except Exception:
+    pass
+
 import mongomock
 import pytest
 from bson import ObjectId

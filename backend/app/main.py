@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Any, Dict
+
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -15,6 +18,8 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+from app.ai.routes import chat_router as universal_chat_router
+from app.ai.routes import multilingual_analysis_router, voice_router
 from app.ai_integration.routes import router as ai_router
 from app.auth.routes import router as auth_router
 from app.config import get_settings
@@ -139,10 +144,13 @@ def create_app() -> FastAPI:
             content={"detail": "An internal server error occurred."},
         )
 
-    # Register API routers
+    # Register API routers (universal_chat_router BEFORE ai_router so static /chat/* paths match first)
     prefix = settings.api_prefix.rstrip("/")
     app.include_router(auth_router, prefix=prefix)
     app.include_router(documents_router, prefix=prefix)
+    app.include_router(universal_chat_router, prefix=prefix)
+    app.include_router(multilingual_analysis_router, prefix=prefix)
+    app.include_router(voice_router, prefix=prefix)
     app.include_router(ai_router, prefix=prefix)
     app.include_router(reports_router, prefix=prefix)
 

@@ -15,6 +15,7 @@ DOCUMENTS = "documents"
 EXTRACTED_TEXT = "extracted_text"
 CONTRACT_ANALYSIS = "contract_analysis"
 CHAT_HISTORY = "chat_history"
+CHAT_CONVERSATIONS = "chat_conversations"
 DELETION_LOGS = "deletion_logs"
 SCHEDULER_LOCKS = "scheduler_locks"
 
@@ -25,6 +26,7 @@ REQUIRED_COLLECTIONS = (
     EXTRACTED_TEXT,
     CONTRACT_ANALYSIS,
     CHAT_HISTORY,
+    CHAT_CONVERSATIONS,
     DELETION_LOGS,
     SCHEDULER_LOCKS,
 )
@@ -87,6 +89,24 @@ def ensure_indexes(db: Database) -> None:
             IndexModel(
                 [("document_id", ASCENDING), ("user_id", ASCENDING), ("created_at", ASCENDING)],
                 name="idx_chat_doc_user_time",
+            ),
+            IndexModel(
+                [("conversation_id", ASCENDING), ("created_at", ASCENDING)],
+                name="idx_chat_conv_time",
+            ),
+        ]
+    )
+
+    db[CHAT_CONVERSATIONS].create_indexes(
+        [
+            IndexModel(
+                [("user_id", ASCENDING), ("conversation_id", ASCENDING)],
+                unique=True,
+                name="uniq_conv_user_id",
+            ),
+            IndexModel(
+                [("user_id", ASCENDING), ("updated_at", DESCENDING)],
+                name="idx_conv_user_updated_desc",
             ),
         ]
     )

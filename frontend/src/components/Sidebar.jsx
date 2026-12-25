@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard,
   Upload,
@@ -12,23 +13,26 @@ import {
   Menu,
   X,
   FlaskConical,
+  Languages,
 } from 'lucide-react';
 import { BrandLogo } from './Navbar';
 import { useAuth } from '../context/AuthContext';
+import { APP_LANGUAGES } from '../i18n';
 
 const NAV_LINKS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/upload', label: 'Upload Contract', icon: Upload },
-  { to: '/documents', label: 'My Documents', icon: FolderOpen },
-  { to: '/assistant', label: 'AI Assistant', icon: MessageSquareText },
-  { to: '/compare', label: 'Compare Contracts', icon: GitCompare },
-  { to: '/reports', label: 'Reports', icon: FileBarChart2 },
-  { to: '/privacy', label: 'Privacy & Security', icon: Shield },
+  { to: '/dashboard', key: 'nav.dashboard', icon: LayoutDashboard },
+  { to: '/upload', key: 'nav.upload', icon: Upload },
+  { to: '/documents', key: 'nav.documents', icon: FolderOpen },
+  { to: '/assistant', key: 'nav.assistant', icon: MessageSquareText },
+  { to: '/compare', key: 'nav.compare', icon: GitCompare },
+  { to: '/reports', key: 'nav.reports', icon: FileBarChart2 },
+  { to: '/privacy', key: 'nav.privacy', icon: Shield },
 ];
 
 export default function Sidebar({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, logout, isMockMode } = useAuth();
+  const { t, i18n } = useTranslation();
+  const { user, logout, isMockMode, changeLanguage } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -53,7 +57,7 @@ export default function Sidebar({ children }) {
 
       {/* Navigation Links */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Dashboard">
-        {NAV_LINKS.map(({ to, label, icon: Icon }) => (
+        {NAV_LINKS.map(({ to, key, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -67,10 +71,34 @@ export default function Sidebar({ children }) {
             }
           >
             <Icon className="h-[18px] w-[18px] shrink-0" />
-            <span>{label}</span>
+            <span>{t(key)}</span>
           </NavLink>
         ))}
       </nav>
+
+      {/* Application-Wide Language Selector */}
+      <div className="mx-3 mb-3 rounded-lg border border-navy-800 bg-navy-800/60 px-3 py-2.5">
+        <label
+          htmlFor="sidebar-language-select"
+          className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300"
+        >
+          <Languages className="h-3.5 w-3.5 text-blue-300" />
+          <span>{t('nav.language')}</span>
+        </label>
+        <select
+          id="sidebar-language-select"
+          value={i18n.language || 'en'}
+          onChange={(e) => changeLanguage(e.target.value)}
+          aria-label={t('nav.language')}
+          className="w-full rounded-md border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs font-medium text-white focus:border-blue-400 focus:outline-none"
+        >
+          {APP_LANGUAGES.map((lang) => (
+            <option key={lang.code} value={lang.code}>
+              {lang.name} ({lang.nativeName})
+            </option>
+          ))}
+        </select>
+      </div>
 
       {/* Environment indicator (honest dev disclosure) */}
       {isMockMode && (
@@ -112,7 +140,7 @@ export default function Sidebar({ children }) {
           className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-red-500/15 hover:text-red-200"
         >
           <LogOut className="h-[18px] w-[18px] shrink-0" />
-          <span>Logout</span>
+          <span>{t('nav.logout')}</span>
         </button>
       </div>
     </div>

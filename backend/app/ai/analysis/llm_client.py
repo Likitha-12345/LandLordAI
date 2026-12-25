@@ -104,6 +104,12 @@ def parse_json_payload(raw_text: str) -> Dict[str, Any]:
 
 def _language_instruction(language: str) -> str:
     code = (language or "en").strip().lower()
+    if code in ("", "auto"):
+        return (
+            "Automatically detect the language of the user's question and respond in that exact "
+            "same language (English, Telugu, Hindi, Tamil, Kannada, Malayalam, etc.). "
+            "Keep exact names, dates, currencies, amounts, and verbatim legal excerpts unchanged."
+        )
     if code.startswith("en"):
         return "Respond in simple, clear English."
     return (

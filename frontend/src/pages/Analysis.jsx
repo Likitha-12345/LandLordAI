@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useAuth } from '../context/AuthContext';
 import {
   FileText,
   Users,
@@ -28,6 +30,7 @@ import {
   getContractAnalysis,
   runContractAnalysis,
   downloadReport,
+  generateLocalizedSummary,
 } from '../services/documentService';
 import { SUPPORTED_LANGUAGES } from '../services/mockExtensions';
 import AnalysisCard from '../components/AnalysisCard';
@@ -50,7 +53,9 @@ const TABS = [
 export default function Analysis() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialLang = searchParams.get('lang') || 'en';
+  const { t } = useTranslation();
+  const { preferredLanguage, changeLanguage } = useAuth();
+  const initialLang = searchParams.get('lang') || preferredLanguage || 'en';
 
   const [language, setLanguage] = useState(initialLang);
   const [analysis, setAnalysis] = useState(null);
@@ -62,6 +67,9 @@ export default function Analysis() {
 
   // Interactive filters & checklist state
   const [sectionSearch, setSectionSearch] = useState('');
+  const [highlightedPage, setHighlightedPage] = useState(null);
+  const [highlightedExcerpt, setHighlightedExcerpt] = useState('');
+  const [translatingSummary, setTranslatingSummary] = useState(false);
   const [glossarySearch, setGlossarySearch] = useState('');
   const [partyFilter, setPartyFilter] = useState('all');
   const [clauseFilter, setClauseFilter] = useState('all');
@@ -72,7 +80,15 @@ export default function Analysis() {
       setLoading(true);
       setError('');
       try {
-        const data = await getContractAnalysis(id, langCode);
+        let data = await getContractAnalysis(id, langCode);
+        if (
+          data?.status === 'completed' &&
+          data?.selected_language &&
+          data.selected_language !== langCode
+        ) {
+          // Regenerate full structured analysis in the requested language so all sections match
+          data = await runContractAnalysis(id, { language: langCode });
+        }
         setAnalysis(data);
       } catch (err) {
         setError(err.message || 'Unable to load contract analysis.');
@@ -87,9 +103,61 @@ export default function Analysis() {
     loadAnalysis(language);
   }, [loadAnalysis, language]);
 
-  const handleLanguageChange = (newLang) => {
+  useEffect(() => {
+    if (!searchParams.get('lang') && preferredLanguage && preferredLanguage !== language) {
+      setLanguage(preferredLanguage);
+    }
+  }, [preferredLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleLanguageChange = async (newLang) => {
     setLanguage(newLang);
+    changeLanguage(newLang);
     setSearchParams(newLang === 'en' ? {} : { lang: newLang }, { replace: true });
+    if (analysis?.status === 'completed' && analysis?.selected_language !== newLang) {
+      await loadAnalysis(newLang);
+    }
+  };
+
+  const fetchLocalizedSummary = async (langCode, force = false) => {
+    if (!id) return;
+    setTranslatingSummary(true);
+    setError('');
+    try {
+      const res = await generateLocalizedSummary(id, langCode, force);
+      setAnalysis((prev) =>
+        prev
+          ? {
+              ...prev,
+              selected_language: langCode,
+              translated_summary: {
+                text: res.text,
+                sections: res.sections || {},
+                language: langCode,
+                isFallback: Boolean(res.isFallback),
+                note: res.note || '',
+              },
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err.message || `Could not generate summary in '${langCode}'.`);
+    } finally {
+      setTranslatingSummary(false);
+    }
+  };
+
+  const handleViewSource = (ref) => {
+    const targetPage = ref?.page_number || ref?.page || null;
+    setHighlightedPage(targetPage);
+    setHighlightedExcerpt(ref?.excerpt || '');
+    setSectionSearch('');
+    setActiveTab('sections');
+    setTimeout(() => {
+      if (targetPage) {
+        const el = document.getElementById(`contract-page-${targetPage}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 100);
   };
 
   const handleRunAnalysis = async () => {
@@ -138,12 +206,43 @@ export default function Analysis() {
     return ['all', ...Array.from(new Set(cats))];
   }, [analysis?.clauses]);
 
-  const filteredSections = (analysis?.sections || []).filter(
-    (s) =>
-      s.title.toLowerCase().includes(sectionSearch.toLowerCase()) ||
-      s.content.toLowerCase().includes(sectionSearch.toLowerCase()) ||
-      s.category.toLowerCase().includes(sectionSearch.toLowerCase())
-  );
+  const filteredSections = (analysis?.sections || []).filter((s) => {
+    const q = sectionSearch.toLowerCase();
+    if (!q) return true;
+    return (
+      (s.title || '').toLowerCase().includes(q) ||
+      (s.content || '').toLowerCase().includes(q) ||
+      (s.category || '').toLowerCase().includes(q)
+    );
+  });
+
+  // Deduplicate source references by (page, clause/section) and filter out generic empty labels
+  const cleanSourceRefs = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const ref of analysis?.source_references || []) {
+      const pageNum = ref.page_number || ref.page || 1;
+      const clauseLabel = (ref.clause_name || ref.topic || ref.clause || '').trim();
+      const sectionLabel = (ref.section_title || ref.section || '').trim();
+      const isGeneric =
+        !clauseLabel ||
+        clauseLabel.toLowerCase() === `page ${pageNum}` ||
+        clauseLabel.toLowerCase() === `p.${pageNum}`;
+      const displayClause = isGeneric ? sectionLabel || ref.note || `Clause on Page ${pageNum}` : clauseLabel;
+      const key = `${pageNum}|${displayClause.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        ...ref,
+        page_number: pageNum,
+        document_name: ref.document_name || analysis?.filename || 'Document',
+        clause_name: displayClause,
+        section_title: sectionLabel || 'Contract Clause',
+        excerpt: (ref.excerpt || ref.note || '').trim(),
+      });
+    }
+    return out;
+  }, [analysis?.source_references, analysis?.filename]);
 
   const filteredGlossary = (analysis?.glossary || []).filter(
     (g) =>
@@ -267,7 +366,7 @@ export default function Analysis() {
 
           <Link to={`/assistant/${id}`} className="btn-secondary py-2 text-xs">
             <MessageSquareText className="h-4 w-4" />
-            <span>Ask AI (RAG)</span>
+            <span>{t('analysis.askAi')}</span>
           </Link>
 
           <button
@@ -296,7 +395,7 @@ export default function Analysis() {
             ) : (
               <Download className="h-4 w-4" />
             )}
-            <span>Download Simplified Report</span>
+            <span>{t('analysis.downloadReport')}</span>
           </button>
         </div>
       </div>
@@ -435,13 +534,30 @@ export default function Analysis() {
                     <h2 className="text-base font-semibold text-navy-900">
                       Complete Contract Summary
                     </h2>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
-                      <Languages className="h-3 w-3" />
-                      {activeLangMeta.name} ({activeLangMeta.nativeName})
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                        <Languages className="h-3 w-3" />
+                        {activeLangMeta.name} ({activeLangMeta.nativeName})
+                      </span>
+                      <button
+                        type="button"
+                        disabled={translatingSummary}
+                        onClick={() => fetchLocalizedSummary(language, true)}
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {translatingSummary ? 'Generating...' : 'Regenerate'}
+                      </button>
+                    </div>
                   </div>
 
-                  {analysis.translated_summary?.note && (
+                  {translatingSummary && (
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                      <LoadingSpinner size="xs" />
+                      <span>Generating summary in {activeLangMeta.name}...</span>
+                    </div>
+                  )}
+
+                  {analysis.translated_summary?.note && !translatingSummary && (
                     <div
                       className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
                         analysis.translated_summary.isFallback
@@ -459,7 +575,7 @@ export default function Analysis() {
                         ? 'ltr'
                         : activeLangMeta.dir
                     }
-                    className="mt-4 text-sm leading-7 text-slate-700"
+                    className="mt-4 whitespace-pre-line text-sm leading-7 text-slate-700"
                   >
                     {analysis.translated_summary?.text || analysis.summary}
                   </p>
@@ -496,31 +612,53 @@ export default function Analysis() {
                 </div>
 
                 <div className="card p-6">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="h-4 w-4 text-blue-700" />
-                    <h3 className="text-sm font-semibold text-navy-900">
-                      Source References
-                    </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <BookOpen className="h-4 w-4 text-blue-700" />
+                      <h3 className="text-sm font-semibold text-navy-900">
+                        Source References
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {cleanSourceRefs.length} cited
+                    </span>
                   </div>
-                  {analysis.source_references?.length ? (
-                    <ul className="mt-4 space-y-2.5 text-xs">
-                      {analysis.source_references.map((ref, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                  {cleanSourceRefs.length ? (
+                    <div className="mt-4 max-h-[520px] space-y-2.5 overflow-y-auto pr-1 text-xs">
+                      {cleanSourceRefs.map((ref, idx) => (
+                        <div
+                          key={ref.chunk_id || `${ref.page_number}-${idx}`}
+                          className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 transition-colors hover:border-blue-200 hover:bg-blue-50/30"
                         >
-                          <span className="font-medium text-navy-900">
-                            {ref.topic}
-                          </span>
-                          <span className="ml-2 shrink-0 text-slate-500">
-                            p.{ref.page} • {ref.clause}
-                          </span>
-                        </li>
+                          <p className="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            {ref.document_name}
+                          </p>
+                          <p className="mt-0.5 font-semibold text-navy-900">
+                            Page {ref.page_number} &middot; {ref.clause_name}
+                          </p>
+                          {ref.excerpt && (
+                            <p className="mt-1 line-clamp-2 text-[11px] italic leading-relaxed text-slate-600">
+                              &ldquo;{ref.excerpt}&rdquo;
+                            </p>
+                          )}
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
+                              {ref.section_title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleViewSource(ref)}
+                              className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline"
+                            >
+                              View Source
+                            </button>
+                          </div>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   ) : (
                     <p className="mt-3 text-xs text-slate-500">
-                      Section citations appear on individual extracted items.
+                      No supporting source references were found for this document.
                     </p>
                   )}
                 </div>
@@ -548,31 +686,48 @@ export default function Analysis() {
 
                 <div className="space-y-3">
                   {filteredSections.length ? (
-                    filteredSections.map((sec) => (
-                      <div key={sec.id} className="card p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-navy-900 text-xs font-bold text-white">
-                              {sec.section_number}
-                            </span>
-                            <div>
-                              <h3 className="text-sm font-semibold text-navy-900">
-                                {sec.title}
-                              </h3>
-                              <p className="text-[11px] text-slate-500">
-                                {sec.category} • {sec.page_range}
-                              </p>
+                    filteredSections.map((sec, idx) => {
+                      const pageNum = sec.page || idx + 1;
+                      const isHighlighted = highlightedPage && Number(highlightedPage) === Number(pageNum);
+                      return (
+                        <div
+                          key={sec.id || idx}
+                          id={`contract-page-${pageNum}`}
+                          className={`card p-5 transition-all ${
+                            isHighlighted
+                              ? 'border-blue-500 bg-blue-50/30 ring-2 ring-blue-200'
+                              : ''
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-navy-900 text-xs font-bold text-white">
+                                {sec.section_number || pageNum}
+                              </span>
+                              <div>
+                                <h3 className="text-sm font-semibold text-navy-900">
+                                  {sec.title}
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                  {sec.category} • {sec.page_range || `Page ${pageNum}`}
+                                </p>
+                              </div>
                             </div>
+                            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                              {sec.extraction_method || 'Extracted Text'}
+                            </span>
                           </div>
-                          <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                            {sec.extraction_method}
-                          </span>
+                          {isHighlighted && highlightedExcerpt && (
+                            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                              <strong>Cited excerpt:</strong> &ldquo;{highlightedExcerpt}&rdquo;
+                            </div>
+                          )}
+                          <p className="mt-3 whitespace-pre-wrap rounded-lg border border-slate-100 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-700">
+                            {sec.content}
+                          </p>
                         </div>
-                        <p className="mt-3 rounded-lg border border-slate-100 bg-slate-50/70 p-3.5 text-xs leading-relaxed text-slate-700">
-                          {sec.content}
-                        </p>
-                      </div>
-                    ))
+                      );
+                    })
                   ) : (
                     <EmptySection label="No sections match your filter." />
                   )}

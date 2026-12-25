@@ -135,3 +135,19 @@ export async function logoutUser() {
 export function getCurrentMockUser() {
   return currentMockUser;
 }
+
+/**
+ * PATCH /auth/language — persist user's preferred UI & AI language in MongoDB.
+ */
+export async function updateUserLanguage(preferredLanguage) {
+  if (USE_MOCK_API) {
+    if (currentMockUser) {
+      currentMockUser = { ...currentMockUser, preferred_language: preferredLanguage };
+    }
+    return { ...(currentMockUser || {}), preferred_language: preferredLanguage };
+  }
+  const response = await api.patch('/auth/language', {
+    preferred_language: preferredLanguage,
+  });
+  return response.data;
+}

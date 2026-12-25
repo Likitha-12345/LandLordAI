@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # Uploads & Retention
     max_upload_size_mb: int = Field(default=10, ge=1, le=100)
     retention_hours: int = Field(default=24, ge=1, le=720)
-    cleanup_interval_minutes: int = Field(default=60, ge=1, le=1440)
+    cleanup_interval_minutes: int = Field(default=5, ge=1, le=1440)
     cleanup_max_retries: int = Field(default=5, ge=1, le=20)
     enable_scheduler: bool = Field(default=True)
 

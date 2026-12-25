@@ -311,12 +311,20 @@ def run_retention_cleanup(
         return {"skipped": True, "reason": "lock_held", "processed": 0, "results": []}
 
     try:
-        # 1. Expired active documents
+        # 1. Expired active documents (including legacy docs without expires_at)
+        settings = get_settings()
+        legacy_cutoff = current_time - timedelta(hours=settings.retention_hours)
         expired_docs = list(
             resolved_db[collections.DOCUMENTS].find(
                 {
-                    "expires_at": {"$lte": current_time},
                     "status": {"$ne": "deletion_pending"},
+                    "$or": [
+                        {"expires_at": {"$lte": current_time}},
+                        {
+                            "expires_at": {"$exists": False},
+                            "upload_date": {"$lte": legacy_cutoff},
+                        },
+                    ],
                 }
             )
         )
