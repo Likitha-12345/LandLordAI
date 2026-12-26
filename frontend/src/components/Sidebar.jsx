@@ -13,11 +13,9 @@ import {
   Menu,
   X,
   FlaskConical,
-  Languages,
 } from 'lucide-react';
 import { BrandLogo } from './Navbar';
 import { useAuth } from '../context/AuthContext';
-import { APP_LANGUAGES } from '../i18n';
 
 const NAV_LINKS = [
   { to: '/dashboard', key: 'nav.dashboard', icon: LayoutDashboard },
@@ -31,8 +29,8 @@ const NAV_LINKS = [
 
 export default function Sidebar({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { t, i18n } = useTranslation();
-  const { user, logout, isMockMode, changeLanguage } = useAuth();
+  const { t } = useTranslation();
+  const { user, logout, isMockMode } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -75,30 +73,6 @@ export default function Sidebar({ children }) {
           </NavLink>
         ))}
       </nav>
-
-      {/* Application-Wide Language Selector */}
-      <div className="mx-3 mb-3 rounded-lg border border-navy-800 bg-navy-800/60 px-3 py-2.5">
-        <label
-          htmlFor="sidebar-language-select"
-          className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300"
-        >
-          <Languages className="h-3.5 w-3.5 text-blue-300" />
-          <span>{t('nav.language')}</span>
-        </label>
-        <select
-          id="sidebar-language-select"
-          value={i18n.language || 'en'}
-          onChange={(e) => changeLanguage(e.target.value)}
-          aria-label={t('nav.language')}
-          className="w-full rounded-md border border-navy-700 bg-navy-900 px-2.5 py-1.5 text-xs font-medium text-white focus:border-blue-400 focus:outline-none"
-        >
-          {APP_LANGUAGES.map((lang) => (
-            <option key={lang.code} value={lang.code}>
-              {lang.name} ({lang.nativeName})
-            </option>
-          ))}
-        </select>
-      </div>
 
       {/* Environment indicator (honest dev disclosure) */}
       {isMockMode && (

@@ -108,3 +108,34 @@ def test_logout_revokes_token(test_env):
     # Same token must now be rejected
     after = client.get("/api/auth/me", headers=session["headers"])
     assert after.status_code == 401
+
+
+def test_register_password_min_8_chars(test_env):
+    client = test_env["client"]
+
+    short_resp = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Short Pass",
+            "email": "short@example.com",
+            "password": "Ab1!xyz",
+        },
+    )
+    assert short_resp.status_code == 400
+    assert "at least 8 characters" in short_resp.json()["detail"].lower()
+
+    ok_resp = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Valid Eight",
+            "email": "eight@example.com",
+            "password": "Ab1!wxyz",
+        },
+    )
+    assert ok_resp.status_code == 201
+    login_resp = client.post(
+        "/api/auth/login",
+        json={"email": "eight@example.com", "password": "Ab1!wxyz"},
+    )
+    assert login_resp.status_code == 200
+

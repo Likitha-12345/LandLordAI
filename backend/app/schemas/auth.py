@@ -43,8 +43,8 @@ def validate_strong_password(password: str) -> str:
     """Enforce strong password rules without trimming or altering the user's password."""
     if not password:
         raise ValueError("Password is required.")
-    if len(password) < 12:
-        raise ValueError("Password must be at least 12 characters long.")
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
     if len(password) > 128:
         raise ValueError("Password cannot exceed 128 characters.")
     if any(ch.isspace() for ch in password):
@@ -88,11 +88,6 @@ class RegisterRequest(BaseModel):
     @classmethod
     def check_email(cls, value: str) -> str:
         return validate_strict_email(value)
-
-    @field_validator("password")
-    @classmethod
-    def check_password(cls, value: str) -> str:
-        return validate_strong_password(value)
 
 
 class LoginRequest(BaseModel):

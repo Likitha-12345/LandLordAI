@@ -698,24 +698,6 @@ export default function Chatbot() {
             <span className="hidden md:inline">{autoSpeak ? 'Auto-Speak On' : 'Muted'}</span>
           </button>
 
-          {/* Language Selector */}
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 shadow-sm">
-            <Languages className="h-4 w-4 text-blue-700" />
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              aria-label="Select response language"
-              className="bg-transparent text-xs font-semibold text-navy-900 focus:outline-none"
-            >
-              <option value="auto">Auto (Match Question)</option>
-              {SUPPORTED_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
           {/* New / Clear Conversation */}
           <button
             type="button"
@@ -726,16 +708,6 @@ export default function Chatbot() {
             <span className="hidden sm:inline">{t('chat.newChat')}</span>
           </button>
         </div>
-      </div>
-
-      {/* Disclaimer */}
-      <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-        <p>
-          <strong>Disclaimer:</strong> Explanations are grounded strictly in uploaded document text
-          and are not legal advice. Spoken audio uses Groq TTS when available (English) and browser
-          SpeechSynthesis fallback otherwise.
-        </p>
       </div>
 
       {/* Chat Card with Persistent History Sidebar */}
@@ -793,10 +765,6 @@ export default function Chatbot() {
               <Paperclip className="h-3 w-3" />
               <span>Documents ({documents.length})</span>
             </button>
-            <span className="hidden items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2.5 py-1 text-[11px] font-semibold text-purple-800 sm:inline-flex">
-              <Layers className="h-3 w-3" />
-              GPT-OSS 120B RAG
-            </span>
           </div>
         </div>
 

@@ -173,9 +173,6 @@ export default function Login() {
                 />
                 <span>Remember me</span>
               </label>
-              <span className="text-slate-400">
-                Tokens kept in memory / HttpOnly cookie
-              </span>
             </div>
 
             <button

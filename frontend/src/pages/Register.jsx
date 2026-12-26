@@ -34,7 +34,7 @@ export default function Register() {
     /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
   const passwordRules = [
-    { label: 'At least 12 characters', ok: form.password.length >= 12 },
+    { label: 'At least 8 characters', ok: form.password.length >= 8 },
     { label: 'One uppercase letter (A-Z)', ok: /[A-Z]/.test(form.password) },
     { label: 'One lowercase letter (a-z)', ok: /[a-z]/.test(form.password) },
     { label: 'One number (0-9)', ok: /\d/.test(form.password) },
@@ -58,19 +58,22 @@ export default function Register() {
       next.email = 'Please enter a valid email address (e.g., user@example.com).';
     }
 
-    const pwErrors = [];
-    if (form.password.length < 12) pwErrors.push('at least 12 characters');
-    if (form.password.length > 128) pwErrors.push('no more than 128 characters');
-    if (/\s/.test(form.password)) pwErrors.push('no spaces');
-    if (!/[A-Z]/.test(form.password)) pwErrors.push('one uppercase letter');
-    if (!/[a-z]/.test(form.password)) pwErrors.push('one lowercase letter');
-    if (!/\d/.test(form.password)) pwErrors.push('one number');
-    if (!/[^A-Za-z0-9\s]/.test(form.password)) pwErrors.push('one special character');
-    if (form.password && (/^\d+$/.test(form.password) || /^[A-Za-z]+$/.test(form.password))) {
-      pwErrors.push('a mix of character types');
-    }
-    if (pwErrors.length > 0) {
-      next.password = `Password must include: ${pwErrors.join(', ')}.`;
+    if (form.password.length < 8) {
+      next.password = 'Password must be at least 8 characters long.';
+    } else {
+      const pwErrors = [];
+      if (form.password.length > 128) pwErrors.push('no more than 128 characters');
+      if (/\s/.test(form.password)) pwErrors.push('no spaces');
+      if (!/[A-Z]/.test(form.password)) pwErrors.push('one uppercase letter');
+      if (!/[a-z]/.test(form.password)) pwErrors.push('one lowercase letter');
+      if (!/\d/.test(form.password)) pwErrors.push('one number');
+      if (!/[^A-Za-z0-9\s]/.test(form.password)) pwErrors.push('one special character');
+      if (form.password && (/^\d+$/.test(form.password) || /^[A-Za-z]+$/.test(form.password))) {
+        pwErrors.push('a mix of character types');
+      }
+      if (pwErrors.length > 0) {
+        next.password = `Password must include: ${pwErrors.join(', ')}.`;
+      }
     }
 
     if (form.confirmPassword !== form.password) {
@@ -201,7 +204,7 @@ export default function Register() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
                   className={`input-field pr-10 ${errors.password ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
-                  placeholder="Minimum 12 characters"
+                  placeholder="Minimum 8 characters"
                   value={form.password}
                   onChange={(e) => handleChange('password', e.target.value)}
                 />

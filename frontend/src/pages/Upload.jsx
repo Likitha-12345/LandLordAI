@@ -9,8 +9,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  ScanText,
-  Globe,
 } from 'lucide-react';
 import FileUpload from '../components/FileUpload';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -18,26 +16,19 @@ import {
   uploadDocument,
   runContractAnalysis,
 } from '../services/documentService';
-import { SUPPORTED_LANGUAGES } from '../services/mockExtensions';
 
 export default function Upload() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { preferredLanguage } = useAuth();
+  const language = preferredLanguage || 'en';
   const [selectedFile, setSelectedFile] = useState(null);
-  const [isScanned, setIsScanned] = useState(false);
-  const [language, setLanguage] = useState(preferredLanguage || 'en');
   const [progress, setProgress] = useState(0);
   const [stage, setStage] = useState('idle'); // idle | uploading | analyzing | done
   const [error, setError] = useState('');
 
   const handleFilePick = (file) => {
     setSelectedFile(file);
-    const lower = (file?.name || '').toLowerCase();
-    const looksLikeImage = ['.png', '.jpg', '.jpeg', '.tif', '.tiff', '.webp'].some(
-      (ext) => lower.endsWith(ext)
-    );
-    setIsScanned(looksLikeImage || lower.includes('scan'));
     setProgress(0);
     setError('');
     setStage('idle');
@@ -53,7 +44,7 @@ export default function Upload() {
       const uploaded = await uploadDocument(
         selectedFile,
         (pct) => setProgress(pct),
-        { isScanned, language }
+        { language }
       );
 
       const documentId = uploaded?.document_id || uploaded?.id;
@@ -96,7 +87,6 @@ export default function Upload() {
           onFileSelect={handleFilePick}
           onFileRemove={() => {
             setSelectedFile(null);
-            setIsScanned(false);
             setProgress(0);
             setError('');
             setStage('idle');
@@ -104,52 +94,6 @@ export default function Upload() {
           progress={stage !== 'idle' ? progress : null}
           disabled={isBusy}
         />
-
-        {/* Processing Options: OCR & Language */}
-        <div className="mt-5 grid gap-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={isScanned}
-              onChange={(e) => setIsScanned(e.target.checked)}
-              disabled={isBusy}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-navy-900 focus:ring-blue-500"
-            />
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900">
-                <ScanText className="h-3.5 w-3.5 text-purple-700" />
-                Scanned / OCR Mode
-              </span>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                Enable OCR extraction for image-based PDFs or photographed contract
-                pages.
-              </p>
-            </div>
-          </label>
-
-          <div>
-            <label
-              htmlFor="upload-language"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy-900"
-            >
-              <Globe className="h-3.5 w-3.5 text-blue-700" />
-              Explanation Language
-            </label>
-            <select
-              id="upload-language"
-              className="input-field mt-1.5 py-2 text-xs"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              disabled={isBusy}
-            >
-              {SUPPORTED_LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.name} ({lang.nativeName})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
 
         {/* Exact Required Instruction */}
         <div className="mt-5 flex items-start gap-3 rounded-xl border border-blue-200/80 bg-blue-50/60 px-4 py-3.5 text-sm text-navy-800">
@@ -165,9 +109,7 @@ export default function Upload() {
           <div className="mt-5 flex items-center gap-3 rounded-xl border border-purple-200 bg-purple-50/70 px-4 py-3.5 text-sm text-purple-900">
             <LoadingSpinner size="sm" />
             <span>
-              {isScanned
-                ? 'Running OCR text extraction and identifying contract sections, clauses, and review checklist...'
-                : 'Analyzing clauses, dates, parties, legal terms, and checklist items...'}
+              Analyzing clauses, dates, parties, legal terms, and checklist items...
             </span>
           </div>
         )}

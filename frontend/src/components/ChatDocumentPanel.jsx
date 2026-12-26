@@ -114,7 +114,7 @@ export default function ChatDocumentPanel({
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <div>
           <p className="text-xs font-semibold text-navy-900">
-            Documents in RAG Workspace ({selectedDocIds.length}/{documents.length} selected)
+            Documents ({selectedDocIds.length}/{documents.length} selected)
           </p>
           <p className="text-[11px] text-slate-500">
             Upload PDF, DOCX, TXT, MD, CSV, XLSX, PPTX, PNG, or JPG (max 10 MB/file, 5 per batch).
@@ -243,7 +243,7 @@ export default function ChatDocumentPanel({
               onClick={handleUploadSubmit}
               className="rounded-lg bg-navy-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-navy-800 disabled:opacity-50"
             >
-              {uploading ? 'Indexing...' : 'Upload & Index'}
+              {uploading ? 'Uploading...' : 'Upload'}
             </button>
           </div>
         </div>
@@ -263,7 +263,7 @@ export default function ChatDocumentPanel({
             >
               <strong>{item.filename}</strong>:{' '}
               {item.status === 'ready'
-                ? `Indexed (${item.indexed_chunks || 0} chunks)${item.ocr_used ? ' • OCR' : ''}`
+                ? 'Document uploaded successfully.'
                 : item.error || 'Failed to process'}
             </div>
           ))}

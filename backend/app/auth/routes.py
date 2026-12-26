@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pymongo.database import Database
 
 from app.auth.dependencies import (
@@ -30,6 +30,7 @@ from app.schemas.auth import (
     RegisterResponse,
     TokenResponse,
     UserPublic,
+    validate_strong_password,
 )
 from app.security.limiter import limiter
 
@@ -48,6 +49,14 @@ def register(
     db: Database = Depends(get_db),
 ) -> RegisterResponse:
     """Register a new user account with Argon2id password hashing."""
+    try:
+        validate_strong_password(payload.password)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
     user = register_user(
         db,
         name=payload.name,
