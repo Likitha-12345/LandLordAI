@@ -1,0 +1,121 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "upload": "Upload Contract",
+    "documents": "My Documents",
+    "assistant": "AI Assistant",
+    "compare": "Compare Contracts",
+    "reports": "Reports",
+    "privacy": "Privacy & Security",
+    "logout": "Logout",
+    "language": "Language",
+    "previewMode": "Preview Mode Active",
+    "accountUser": "Account User",
+    "authenticatedSession": "Authenticated Session"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Error",
+    "retry": "Try Again",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "send": "Send",
+    "retention24h": "24-Hour Automatic Deletion",
+    "retentionNotice": "All uploaded contracts, extracted text, analysis results, FAISS vectors, and chat history are automatically and permanently deleted 24 hours after upload.",
+    "expiresIn": "Expires",
+    "disclaimer": "Disclaimer: LandLordAI provides plain-language contract explanations for informational purposes only and does not constitute legal advice."
+  },
+  "auth": {
+    "welcomeBack": "Welcome back",
+    "loginSubtitle": "Sign in to access your LandLordAI contract workspace.",
+    "createAccount": "Create your account",
+    "registerSubtitle": "Start reviewing contracts with clear, cited explanations.",
+    "fullName": "Full name",
+    "email": "Email address",
+    "password": "Password",
+    "confirmPassword": "Confirm password",
+    "rememberMe": "Remember me",
+    "login": "Login",
+    "signingIn": "Signing in...",
+    "register": "Create Account",
+    "creatingAccount": "Creating Account...",
+    "noAccount": "Don't have an account?",
+    "createOne": "Create one",
+    "haveAccount": "Already have an account?",
+    "signIn": "Sign in"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Overview of your uploaded contracts, analyses, and 24-hour retention schedule.",
+    "uploadNew": "Upload New Contract",
+    "recentDocs": "Recent Documents"
+  },
+  "upload": {
+    "title": "Upload Contract",
+    "subtitle": "Upload PDF or DOCX contracts for encrypted storage, plain-language analysis, and 24-hour automatic deletion.",
+    "button": "Upload and Analyze",
+    "uploading": "Uploading & Analyzing..."
+  },
+  "documents": {
+    "title": "My Documents",
+    "subtitle": "Manage your active contracts. Every document is automatically deleted 24 hours after upload.",
+    "empty": "No active documents. Upload a contract to get started."
+  },
+  "analysis": {
+    "summary": "Complete Contract Summary",
+    "sourceRefs": "Source References",
+    "runNow": "Run Analysis Now",
+    "running": "Running Analysis...",
+    "askAi": "Ask AI (RAG)",
+    "downloadReport": "Download Simplified Report",
+    "loading": "Loading contract analysis...",
+    "backToDocs": "Back to My Documents",
+    "searchSections": "Filter extracted sections or keywords...",
+    "searchGlossary": "Search legal terms...",
+    "markAllReviewed": "Mark All Reviewed",
+    "reset": "Reset",
+    "checklistTitle": "Important Terms Review Checklist",
+    "metrics": {
+      "sections": "Sections Found",
+      "parties": "Parties",
+      "glossary": "Legal Terms",
+      "flags": "Items Flagged",
+      "checklist": "Checklist"
+    },
+    "tabs": {
+      "summary": "Summary",
+      "sections": "Extracted Sections",
+      "glossary": "Legal Glossary",
+      "parties": "Parties Involved",
+      "dates": "Dates & Renewal",
+      "payments": "Payment Terms",
+      "obligations": "Obligations",
+      "clauses": "Important Clauses",
+      "flags": "Review Flags",
+      "checklist": "Review Checklist"
+    }
+  },
+  "compare": {
+    "title": "Compare Contracts",
+    "subtitle": "Upload an original agreement and a revised version to highlight added, deleted, and modified clauses side by side.",
+    "originalText": "Original Text",
+    "updatedText": "Updated Text",
+    "compareBtn": "Compare Contracts",
+    "comparing": "Comparing Documents..."
+  },
+  "chat": {
+    "title": "AI Assistant",
+    "subtitle": "Ask questions about your uploaded contracts using text or voice.",
+    "newChat": "New Chat",
+    "placeholder": "Ask across selected documents (clauses, sheets, slides, dates)..."
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Download simplified PDF or TXT contract analysis reports."
+  },
+  "privacy": {
+    "title": "Privacy & Security",
+    "subtitle": "How LandLordAI protects your contracts with AES-256-GCM encryption and automatic 24-hour deletion."
+  }
+}
