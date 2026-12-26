@@ -17,7 +17,7 @@ export async function transcribeAudio(audioBlob, filename = 'recording.webm', la
   formData.append('audio', audioBlob, filename);
   formData.append('language', language || 'auto');
 
-  const response = await api.post('/voice/transcribe', formData, {
+  const response = await api.post('/speech/transcribe', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 60000,
   });

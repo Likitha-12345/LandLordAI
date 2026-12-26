@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, List, Optional
 
 from app.ai.analysis.llm_client import GroqLLMClient, coerce_page
@@ -25,7 +26,7 @@ _MULTI_DOC_SYSTEM_PROMPT = (
     "in that same language. Always keep exact names, dates, numbers, and monetary amounts/currencies "
     "(such as ₹18,000, ₹20,000, $2,000) UNCHANGED.\n"
     "- Always cite the exact document filename and location (Page N, Sheet 'X' rows Y-Z, or Slide N) "
-    "for every claim.\n"
+    "for every claim, and NEVER write internal labels such as '(Excerpt 1)', '(Excerpt 2)', or '[Excerpt N]' in the answer.\n"
     '- If the answer is not in the retrieved excerpts, set "not_found_in_document": true and state '
     "clearly in the response language that this information is not mentioned in the uploaded documents.\n"
     "- Do NOT invent facts, claim legal validity/invalidity, or give legal advice.\n\n"
@@ -296,6 +297,9 @@ def answer_across_documents(
 
     not_found = bool(payload.get("not_found_in_document", False))
     answer = str(payload.get("answer") or "").strip()
+    answer = re.sub(r"\s*[\(\[]\s*Excerpt\s*\d+(?:\s*[,;]\s*(?:Excerpt\s*)?\d+)*\s*[\)\]]", "", answer, flags=re.IGNORECASE)
+    answer = re.sub(r"\bExcerpt\s+\d+\b", "", answer, flags=re.IGNORECASE)
+    answer = re.sub(r"[ \t]{2,}", " ", answer).replace(" .", ".").replace(" ,", ",").strip()
     if not answer:
         answer = "This information is not mentioned in the uploaded documents."
         not_found = True

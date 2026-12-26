@@ -314,6 +314,79 @@ def test_voice_transcription_and_tts_fallback():
     assert "terms acceptance" in en_tts["reason"].lower()
 
 
+def test_speech_transcribe_endpoint_multilingual(test_env, monkeypatch):
+    client = test_env["client"]
+    user = register_and_login(client, email="speech@example.com")
+
+    def fake_transcribe(audio_bytes, *, filename="recording.webm", content_type="audio/webm", language=None, model=None, sdk_client=None):
+        assert model == "whisper-large-v3"
+        assert language is None  # auto-detect
+        return {
+            "text": "నెలవారీ అద్దె ఎంత?",
+            "language": "te",
+            "detected_language": "te",
+            "model": "whisper-large-v3",
+            "provider": "groq",
+        }
+
+    monkeypatch.setattr("app.ai.routes.voice_routes.transcribe_audio", fake_transcribe)
+    resp = client.post(
+        "/api/speech/transcribe",
+        headers=user["headers"],
+        files={"audio": ("question.webm", b"fake-webm-bytes", "audio/webm")},
+        data={"language": "auto"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["success"] is True
+    assert body["text"] == "నెలవారీ అద్దె ఎంత?"
+    assert body["language"] == "te"
+    assert body["model"] == "whisper-large-v3"
+
+
+@pytest.mark.parametrize(
+    "sample_text,raw_lang,expected_code",
+    [
+        ("నెలవారీ అద్దె ఎంత?", "telugu", "te"),
+        ("मासिक किराया कितना है?", "hindi", "hi"),
+        ("ماہانہ کرایہ کتنا ہے؟", "urdu", "ur"),
+        ("ತಿಂಗಳ ಬಾಡಿಗೆ ಎಷ್ಟು?", "kannada", "kn"),
+        ("மாதாந்திர வாடகை எவ்வளவு?", "tamil", "ta"),
+        ("What is the monthly rent?", "english", "en"),
+        ("నెలవారీ అద్దె ఎంత?", "hindi", "te"),  # Script consistency protects Telugu from Hindi mislabel
+    ],
+)
+def test_whisper_multilingual_language_detection_and_script_preservation(sample_text, raw_lang, expected_code):
+    mock_sdk = MagicMock()
+    mock_sdk.audio.transcriptions.create.return_value = SimpleNamespace(
+        text=sample_text, language=raw_lang
+    )
+    res = transcribe_audio(
+        b"fake-webm-data",
+        filename="voice.webm",
+        content_type="audio/webm",
+        language=None,
+        model="whisper-large-v3",
+        sdk_client=mock_sdk,
+    )
+    assert res["text"] == sample_text
+    assert res["language"] == expected_code
+    call_kwargs = mock_sdk.audio.transcriptions.create.call_args.kwargs
+    assert "language" not in call_kwargs
+
+    # Explicit language correction passes exact ISO code to Groq
+    transcribe_audio(
+        b"fake-webm-data",
+        filename="voice.webm",
+        content_type="audio/webm",
+        language="te",
+        model="whisper-large-v3",
+        sdk_client=mock_sdk,
+    )
+    retry_kwargs = mock_sdk.audio.transcriptions.create.call_args.kwargs
+    assert retry_kwargs["language"] == "te"
+
+
 # ---------------------------------------------------------------------------
 # 6. Strict Email & Password Validation
 # ---------------------------------------------------------------------------

@@ -46,8 +46,10 @@ from app.security.validation import validate_document_id
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/voice", tags=["Voice Assistant"])
+speech_router = APIRouter(prefix="/speech", tags=["Speech-to-Text"])
 
 
+@speech_router.post("/transcribe", response_model=TranscriptionResponse)
 @router.post("/transcribe", response_model=TranscriptionResponse)
 @limiter.limit("20/minute")
 async def voice_transcribe(
@@ -66,6 +68,7 @@ async def voice_transcribe(
             filename=audio.filename or "recording.webm",
             content_type=audio.content_type,
             language=language if language and language != "auto" else None,
+            model="whisper-large-v3",
         )
     except VoiceTranscriptionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

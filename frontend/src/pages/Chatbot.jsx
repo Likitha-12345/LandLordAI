@@ -97,8 +97,11 @@ export default function Chatbot() {
   const [transcribing, setTranscribing] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [transcriptionPreview, setTranscriptionPreview] = useState(false);
+  const [detectedLanguage, setDetectedLanguage] = useState('');
+  const [showLangCorrection, setShowLangCorrection] = useState(false);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const lastAudioRef = useRef(null);
   const streamRef = useRef(null);
   const timerRef = useRef(null);
 
@@ -450,6 +453,9 @@ export default function Chatbot() {
     setError('');
     setQuestion('');
     setTranscriptionPreview(false);
+    setDetectedLanguage('');
+    setShowLangCorrection(false);
+    lastAudioRef.current = null;
     const userMsg = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -502,10 +508,36 @@ export default function Chatbot() {
     }
   };
 
+  const clearVoiceDraft = () => {
+    setTranscriptionPreview(false);
+    setDetectedLanguage('');
+    setShowLangCorrection(false);
+    lastAudioRef.current = null;
+  };
+
+  const handleRetryTranscriptionLanguage = async (langCode) => {
+    const saved = lastAudioRef.current;
+    if (!saved?.blob || !langCode) return;
+    setError('');
+    setShowLangCorrection(false);
+    setTranscribing(true);
+    try {
+      const stt = await transcribeAudio(saved.blob, `recording.${saved.ext}`, langCode);
+      setQuestion(stt.text || '');
+      setDetectedLanguage(stt.language || langCode);
+      setTranscriptionPreview(true);
+    } catch (err) {
+      setError(err.message || 'Unable to transcribe audio. Please try again.');
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
   const startRecording = async () => {
     if (recording || transcribing || sending) return;
     stopSpeech();
     setError('');
+    clearVoiceDraft();
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       setError('Audio recording is not supported in this browser.');
@@ -550,65 +582,19 @@ export default function Chatbot() {
           return;
         }
 
-        if (mode === 'voice' && selectedDocIds.length > 0) {
-          // Direct voice-to-voice pipeline
-          setSending(true);
-          try {
-            const res = await sendVoiceConversation({
-              audioBlob: blob,
-              filename: `voice.${ext}`,
-              documentIds: selectedDocIds,
-              language,
-              conversationId,
-              enableTts: autoSpeak,
-            });
-            if (res.conversation_id) setConversationId(res.conversation_id);
-
-            const userMsg = {
-              id: `user-${Date.now()}`,
-              role: 'user',
-              content: res.transcript,
-              viaVoice: true,
-              timestamp: nowTime(),
-            };
-            const aiMsg = {
-              id: `ai-${Date.now() + 1}`,
-              role: 'assistant',
-              content: res.answer,
-              source: res.source,
-              citations: res.citations || [],
-              ragChunks: res.rag_chunks || [],
-              retrievalMode: `Voice RAG (${res.stt_model || 'Whisper'} + GPT-OSS 120B)`,
-              language: res.language || language,
-              timestamp: nowTime(),
-            };
-            setMessages((prev) => [...prev, userMsg, aiMsg]);
-
-            if (autoSpeak) {
-              if (res.audio_base64 && !res.fallback_to_browser) {
-                const url = base64ToAudioUrl(res.audio_base64, res.audio_mime_type || 'audio/wav');
-                playAudioUrl(aiMsg.id, url);
-              } else if (res.fallback_to_browser) {
-                playWithBrowserSpeech(aiMsg.id, res.answer, res.language || language, res.tts_fallback_reason);
-              }
-            }
-          } catch (err) {
-            setError(err.message || 'Voice conversation failed. Please try again.');
-          } finally {
-            setSending(false);
-          }
-        } else {
-          // Voice-to-text mode: display editable transcription preview before sending
-          setTranscribing(true);
-          try {
-            const stt = await transcribeAudio(blob, `recording.${ext}`, language);
-            setQuestion(stt.text || '');
-            setTranscriptionPreview(true);
-          } catch (err) {
-            setError(err.message || 'Unable to transcribe audio. Please try again.');
-          } finally {
-            setTranscribing(false);
-          }
+        // Transcribe speech with Groq Whisper (auto-detect language) into editable chat input
+        lastAudioRef.current = { blob, ext };
+        setTranscribing(true);
+        try {
+          const stt = await transcribeAudio(blob, `recording.${ext}`, 'auto');
+          setQuestion(stt.text || '');
+          setDetectedLanguage(stt.language || stt.detected_language || '');
+          setShowLangCorrection(false);
+          setTranscriptionPreview(true);
+        } catch (err) {
+          setError(err.message || 'Unable to transcribe audio. Please try again.');
+        } finally {
+          setTranscribing(false);
         }
       };
 
@@ -851,13 +837,27 @@ export default function Chatbot() {
           </div>
         )}
 
+        {/* Voice Mode / Transcription Status Bars */}
+        {mode === 'voice' && !recording && !transcribing && !transcriptionPreview && (
+          <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 sm:mx-6">
+            <Mic className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+            <span>Click the microphone to start recording.</span>
+          </div>
+        )}
+
+        {transcribing && (
+          <div className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 sm:mx-6">
+            <LoadingSpinner size="xs" />
+            <span>Processing your audio...</span>
+          </div>
+        )}
+
         {/* Recording Status Bar */}
         {recording && (
           <div className="mx-4 mb-2 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 sm:mx-6">
             <span className="flex items-center gap-2 font-semibold">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
-              Recording ({formatDuration(recordSeconds)}) —{' '}
-              {mode === 'voice' ? 'will transcribe, answer & speak' : 'will preview text before sending'}
+              Listening... ({formatDuration(recordSeconds)})
             </span>
             <button
               type="button"
@@ -865,22 +865,86 @@ export default function Chatbot() {
               className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700"
             >
               <Square className="h-3 w-3" />
-              <span>Stop</span>
+              <span>Stop Recording</span>
             </button>
           </div>
         )}
 
         {/* Editable Transcription Banner */}
-        {transcriptionPreview && !recording && (
-          <div className="mx-4 mb-2 flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[11px] text-blue-800 sm:mx-6">
-            <span>Transcribed text loaded below. Edit it if needed before pressing Send.</span>
-            <button
-              type="button"
-              onClick={() => setTranscriptionPreview(false)}
-              className="font-semibold underline"
-            >
-              Dismiss
-            </button>
+        {transcriptionPreview && !recording && !transcribing && (
+          <div className="mx-4 mb-2 flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 sm:mx-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>Transcription completed. Edit below if needed, then click Send.</span>
+                {detectedLanguage && (
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-900 ring-1 ring-emerald-200">
+                    Detected: {({
+                      en: 'English',
+                      te: 'Telugu',
+                      hi: 'Hindi',
+                      ur: 'Urdu',
+                      kn: 'Kannada',
+                      ta: 'Tamil',
+                      ml: 'Malayalam',
+                      bn: 'Bengali',
+                      mr: 'Marathi',
+                      gu: 'Gujarati',
+                    }[detectedLanguage] || detectedLanguage)}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {lastAudioRef.current?.blob && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLangCorrection((prev) => !prev)}
+                    className="font-semibold text-blue-700 underline hover:text-blue-900"
+                  >
+                    {showLangCorrection ? 'Cancel' : 'Change language'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={clearVoiceDraft}
+                  className="font-semibold underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+
+            {showLangCorrection && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-emerald-200/80 pt-2">
+                <span className="text-[11px] font-medium text-emerald-900">
+                  Retry in:
+                </span>
+                {[
+                  { code: 'te', label: 'Telugu' },
+                  { code: 'hi', label: 'Hindi' },
+                  { code: 'ur', label: 'Urdu' },
+                  { code: 'kn', label: 'Kannada' },
+                  { code: 'ta', label: 'Tamil' },
+                  { code: 'ml', label: 'Malayalam' },
+                  { code: 'bn', label: 'Bengali' },
+                  { code: 'mr', label: 'Marathi' },
+                  { code: 'gu', label: 'Gujarati' },
+                  { code: 'en', label: 'English' },
+                ].map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => handleRetryTranscriptionLanguage(opt.code)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      detectedLanguage === opt.code
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -901,7 +965,7 @@ export default function Chatbot() {
 
           <button
             type="button"
-            disabled={transcribing || sending || (mode === 'voice' && selectedDocIds.length === 0)}
+            disabled={transcribing || sending}
             onClick={recording ? stopRecording : startRecording}
             aria-label={recording ? 'Stop recording' : 'Start voice recording'}
             title={mode === 'voice' ? 'Speak your question' : 'Dictate text question'}

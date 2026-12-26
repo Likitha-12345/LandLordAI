@@ -5,7 +5,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
-  Layers,
   Volume2,
   Pause,
   Play,
@@ -56,22 +55,22 @@ export default function ChatMessage({
   const isPlayingSpeech = isActiveSpeech && speechState?.status === 'playing';
   const isPausedSpeech = isActiveSpeech && speechState?.status === 'paused';
 
+  const cleanContent = (message.content || '')
+    .replace(/\s*[\(\[]\s*Excerpt\s*\d+(?:\s*[,;]\s*(?:Excerpt\s*)?\d+)*\s*[\)\]]/gi, '')
+    .replace(/\bExcerpt\s+\d+\b/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ ([.,;!?])/g, '$1')
+    .trim();
+
   return (
     <div className="flex items-start gap-3">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-700 ring-1 ring-blue-200/70">
         <ShieldCheck className="h-4 w-4" />
       </div>
       <div className="max-w-[88%] rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3.5 text-sm leading-relaxed text-slate-700 shadow-card sm:max-w-[80%]">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          {message.retrievalMode && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-800 ring-1 ring-purple-200/70">
-              <Layers className="h-3 w-3" />
-              <span>{message.retrievalMode}</span>
-            </div>
-          )}
-
-          {/* TTS Playback Controls */}
-          {onSpeak && message.content && (
+        {/* TTS Playback Controls */}
+        {onSpeak && message.content && (
+          <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-1">
               {!isActiveSpeech && (
                 <button
@@ -138,10 +137,10 @@ export default function ChatMessage({
                 </>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        <p className="whitespace-pre-line">{message.content}</p>
+        <p className="whitespace-pre-line">{cleanContent}</p>
 
         {isActiveSpeech && speechState?.notice && (
           <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-800">

@@ -11,8 +11,77 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_STT_MODEL = "whisper-large-v3-turbo"
+DEFAULT_STT_MODEL = "whisper-large-v3"
 DEFAULT_MAX_AUDIO_MB = 25
+
+_LANGUAGE_NAME_TO_CODE = {
+    "english": "en",
+    "en": "en",
+    "telugu": "te",
+    "te": "te",
+    "hindi": "hi",
+    "hi": "hi",
+    "urdu": "ur",
+    "ur": "ur",
+    "kannada": "kn",
+    "kn": "kn",
+    "tamil": "ta",
+    "ta": "ta",
+    "malayalam": "ml",
+    "ml": "ml",
+    "bengali": "bn",
+    "bn": "bn",
+    "marathi": "mr",
+    "mr": "mr",
+    "gujarati": "gu",
+    "gu": "gu",
+    "punjabi": "pa",
+    "pa": "pa",
+}
+
+
+def _normalize_language_code(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = str(raw).strip().lower().split("-")[0]
+    return _LANGUAGE_NAME_TO_CODE.get(cleaned, cleaned if len(cleaned) == 2 else None)
+
+
+def _detect_script_language(text: str) -> Optional[str]:
+    """Infer dominant script language from Unicode ranges for consistency checks."""
+    counts = {
+        "te": 0,  # Telugu
+        "kn": 0,  # Kannada
+        "ta": 0,  # Tamil
+        "ml": 0,  # Malayalam
+        "bn": 0,  # Bengali
+        "gu": 0,  # Gujarati
+        "hi": 0,  # Devanagari (Hindi / Marathi)
+        "ur": 0,  # Arabic / Urdu
+        "en": 0,  # Latin
+    }
+    for ch in text:
+        code = ord(ch)
+        if 0x0C00 <= code <= 0x0C7F:
+            counts["te"] += 1
+        elif 0x0C80 <= code <= 0x0CFF:
+            counts["kn"] += 1
+        elif 0x0B80 <= code <= 0x0BFF:
+            counts["ta"] += 1
+        elif 0x0D00 <= code <= 0x0D7F:
+            counts["ml"] += 1
+        elif 0x0980 <= code <= 0x09FF:
+            counts["bn"] += 1
+        elif 0x0A80 <= code <= 0x0AFF:
+            counts["gu"] += 1
+        elif 0x0900 <= code <= 0x097F:
+            counts["hi"] += 1
+        elif 0x0600 <= code <= 0x06FF:
+            counts["ur"] += 1
+        elif ("a" <= ch <= "z") or ("A" <= ch <= "Z"):
+            counts["en"] += 1
+    best_lang, best_count = max(counts.items(), key=lambda item: item[1])
+    return best_lang if best_count > 0 else None
 
 ALLOWED_AUDIO_EXTENSIONS = {".webm", ".wav", ".mp3", ".m4a", ".ogg", ".oga", ".flac", ".mp4", ".mpeg", ".mpga"}
 ALLOWED_AUDIO_MIMES = {
@@ -151,7 +220,7 @@ def transcribe_audio(
         ) from exc
 
     text = (getattr(resp, "text", None) or (resp.get("text") if isinstance(resp, dict) else "") or "").strip()
-    detected_lang = (
+    raw_detected_lang = (
         getattr(resp, "language", None)
         or (resp.get("language") if isinstance(resp, dict) else None)
     )
@@ -161,11 +230,29 @@ def transcribe_audio(
             status_code=422,
         )
 
-    logger.info("Whisper transcription succeeded (model=%s, chars=%d).", chosen_model, len(text))
+    normalized_detected = _normalize_language_code(raw_detected_lang)
+    script_lang = _detect_script_language(text)
+    if clean_lang and clean_lang != "auto":
+        resolved_lang = clean_lang.split("-")[0]
+    elif script_lang and script_lang != "en":
+        if script_lang == "hi" and normalized_detected == "mr":
+            resolved_lang = "mr"
+        else:
+            resolved_lang = script_lang
+    else:
+        resolved_lang = normalized_detected or script_lang or "en"
+
+    logger.info(
+        "Whisper transcription succeeded (model=%s, lang=%s, raw_detected=%s, chars=%d).",
+        chosen_model,
+        resolved_lang,
+        raw_detected_lang,
+        len(text),
+    )
     return {
         "text": text,
-        "language": clean_lang or (detected_lang or "en"),
-        "detected_language": detected_lang,
+        "language": resolved_lang,
+        "detected_language": normalized_detected or raw_detected_lang,
         "model": chosen_model,
         "provider": "groq",
     }

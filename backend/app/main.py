@@ -19,7 +19,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from app.ai.routes import chat_router as universal_chat_router
-from app.ai.routes import multilingual_analysis_router, voice_router
+from app.ai.routes import multilingual_analysis_router, speech_router, voice_router
 from app.ai_integration.routes import router as ai_router
 from app.auth.routes import router as auth_router
 from app.config import get_settings
@@ -151,6 +151,7 @@ def create_app() -> FastAPI:
     app.include_router(universal_chat_router, prefix=prefix)
     app.include_router(multilingual_analysis_router, prefix=prefix)
     app.include_router(voice_router, prefix=prefix)
+    app.include_router(speech_router, prefix=prefix)
     app.include_router(ai_router, prefix=prefix)
     app.include_router(reports_router, prefix=prefix)
 

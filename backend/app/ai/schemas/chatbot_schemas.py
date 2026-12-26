@@ -135,8 +135,9 @@ class ChatDocumentSummary(BaseModel):
 
 
 class TranscriptionResponse(BaseModel):
-    """Response returned by POST /api/voice/transcribe."""
+    """Response returned by POST /api/speech/transcribe and POST /api/voice/transcribe."""
 
+    success: bool = True
     text: str
     language: str = "en"
     detected_language: Optional[str] = None
